@@ -260,6 +260,11 @@ function tdStart(slotEl, x, y) {
   g.className = 'drag-ghost';
   const img = slotEl.querySelector('img');
   g.innerHTML = (img ? `<img src="${img.src}" alt="">` : '') + (td.ids.length > 1 ? `<b>${td.ids.length}</b>` : '');
+  const gImg = g.querySelector('img');
+  if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite
+    for (const k of ['--spr-w', '--spr-h', '--spr-x', '--spr-y']) gImg.style.setProperty(k, img.style.getPropertyValue(k));
+    gImg.classList.add('sprfit');
+  }
   document.body.appendChild(g);
   td.ghost = g;
   tdMove(x, y);
@@ -1128,6 +1133,70 @@ function fitBoxGrid() {
   document.addEventListener('DOMContentLoaded', run);
   run();
 })();
+
+/* ---------- #4: bigger sprites in box slots ----------
+   The sprite PNGs are 96×96 with a lot of transparent padding, so even an <img> at 86–96% of the slot
+   shows a Pokémon that fills only about half of it. Measure each sprite's visible (non-transparent) bounds
+   once, then size and offset the <img> so the visible part fills SPRITE_FILL of the slot, centred.
+   Uses width/height/left/top (not transforms) so image-rendering: pixelated still applies. */
+const SPRITE_FILL = 0.94;
+const spriteBounds = new Map(); // url -> Promise<{l,t,w,h}|null> in 0..1 fractions of the image
+function measureSprite(url) {
+  if (spriteBounds.has(url)) return spriteBounds.get(url);
+  const pr = new Promise(resolve => {
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = im.naturalWidth, H = im.naturalHeight;
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(im, 0, 0);
+        const d = ctx.getImageData(0, 0, W, H).data;
+        let x0 = W, y0 = H, x1 = -1, y1 = -1;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          if (d[(y * W + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+        if (x1 < x0 || y1 < y0) return resolve(null);
+        resolve({ l: x0 / W, t: y0 / H, w: (x1 - x0 + 1) / W, h: (y1 - y0 + 1) / H });
+      } catch (e) { resolve(null); } // e.g. tainted canvas: leave the sprite as it was
+    };
+    im.onerror = () => resolve(null);
+    im.src = url;
+  });
+  spriteBounds.set(url, pr);
+  return pr;
+}
+function spriteFitVars(b) {
+  // scale the whole image so its visible box's longer side = SPRITE_FILL of the slot
+  const k = SPRITE_FILL / Math.max(b.w, b.h);
+  const cx = b.l + b.w / 2, cy = b.t + b.h / 2; // visible centre within the image
+  const pct = v => (v * 100).toFixed(3) + '%';
+  return { '--spr-w': pct(k), '--spr-h': pct(k), '--spr-x': pct(0.5 - cx * k), '--spr-y': pct(0.5 - cy * k) };
+}
+function fitSpriteImg(img) {
+  const url = img.currentSrc || img.src;
+  if (!url) return;
+  img.dataset.sprUrl = url;
+  measureSprite(url).then(b => {
+    if (!b || img.dataset.sprUrl !== url) return;
+    const vars = spriteFitVars(b);
+    for (const [k, v] of Object.entries(vars)) img.style.setProperty(k, v);
+    img.classList.add('sprfit');
+  });
+}
+const SPRITE_FIT_SEL = '#grid .slot img, .mini .g img';
+function fitSlotSprites(root = document) { root.querySelectorAll(SPRITE_FIT_SEL).forEach(fitSpriteImg); }
+if (window.MutationObserver) {
+  const sprObs = new MutationObserver(muts => {
+    for (const m of muts) for (const n of m.addedNodes) {
+      if (n.nodeType !== 1) continue;
+      if (n.matches && n.matches(SPRITE_FIT_SEL)) fitSpriteImg(n);
+      else if (n.querySelector && n.querySelector(SPRITE_FIT_SEL)) fitSlotSprites(n);
+    }
+  });
+  sprObs.observe(document.body, { childList: true, subtree: true });
+}
+fitSlotSprites();
 
 /* ---------- 3DS install QR ---------- */
 const DS_KEY = 'pokebank.3dsLan';

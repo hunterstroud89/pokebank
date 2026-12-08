@@ -411,3 +411,13 @@ body.tdrag{touch-action:none;overscroll-behavior:none}
 
 /* #9: blocked box-delete note */
 #sheet .muted.warn{color:#b3261e;font-weight:700;font-size:13px}
+
+/* ---- #4 bigger sprites: size each slot sprite by its visible pixels (vars set by fitSpriteImg in app.js) ---- */
+#grid .slot,.mini .g div{position:relative}
+#grid .slot,#grid .slot.over,.mini .g div{overflow:hidden}
+#grid .slot img.sprfit,.mini .g img.sprfit,.drag-ghost img.sprfit{
+  position:absolute!important;width:var(--spr-w)!important;height:var(--spr-h)!important;
+  left:var(--spr-x)!important;top:var(--spr-y)!important;max-width:none!important;max-height:none!important;
+  object-fit:fill;image-rendering:pixelated}
+.drag-ghost{overflow:visible}
+.drag-ghost img.sprfit{transform:none}
