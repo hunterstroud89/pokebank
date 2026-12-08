@@ -388,3 +388,8 @@ body.tdrag #grid .slot{transition:none}
   margin:calc(var(--slot) * -1.35) 0 0 calc(var(--slot) * -0.575)!important;transition:none}
 body.tdrag{touch-action:none;overscroll-behavior:none}
 #grid .slot.over{outline:3px solid #ffd23f;outline-offset:-3px;background:#fff6cc}
+
+/* Create: game info line */
+.form .hint{font-size:12px;color:var(--muted);margin:-2px 0 6px}
+.form .row>label.grow{flex:2}
+.form [hidden]{display:none!important}

@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16b3a6">
 <title>PokéBank Home</title>
-<link rel="stylesheet" href="style.css?v=1796696635"></head>
+<link rel="stylesheet" href="style.css?v=1796703997"></head>
 <body>
 <div id="app">
   <!-- MENU -->
@@ -117,18 +117,20 @@
       <span></span>
     </header>
     <form id="create" class="card form">
-      <label>Species <input name="species" list="specieslist" value="Bulbasaur" required></label>
+      <div class="row"><label>Generation <select id="c-gen"></select></label>
+      <label>Game <select name="version" id="c-game"></select></label></div>
+      <div class="hint" id="c-gameinfo"></div>
+      <div class="row"><label class="grow">Species <input name="species" id="c-species" list="specieslist" value="Bulbasaur" required autocomplete="off"></label>
+      <label>Level <input name="level" type="number" min="1" max="100" value="5"></label></div>
       <datalist id="specieslist"></datalist>
-      <div class="row"><label>Level <input name="level" type="number" min="1" max="100" value="5"></label>
-      <label>Game <select name="version">
-        <option value="SL">Scarlet</option><option value="VL">Violet</option><option value="ZA">Legends Z-A</option>
-        <option value="PLA">Legends Arceus</option><option value="BD">Brilliant Diamond</option><option value="SW">Sword</option>
-        <option value="US">Ultra Sun</option><option value="X">X</option><option value="B">Black</option><option value="E">Emerald</option>
-      </select></label></div>
-      <div class="row"><label>Nature <select name="nature" id="natures"><option value="">Random</option></select></label>
-      <label class="chk"><input type="checkbox" name="shiny"> Shiny ✨</label></div>
+      <div class="row"><label id="c-formwrap" hidden>Form <select name="form" id="c-form"></select></label>
+      <label id="c-abilwrap" hidden>Ability <select name="ability" id="c-ability"></select></label></div>
+      <div class="row"><label id="c-naturewrap">Nature <select name="nature" id="natures"><option value="">Random</option></select></label>
+      <label id="c-ballwrap" hidden>Ball <select name="ball" id="c-ball"></select></label></div>
+      <label class="chk"><input type="checkbox" name="shiny"> Shiny ✨</label>
       <label>Nickname <input name="nickname" maxlength="12" placeholder="(optional)"></label>
-      <label>Moves <input name="moves" placeholder="comma separated, optional"></label>
+      <label>Moves <input name="moves" id="c-moves" list="movelist" placeholder="comma separated, optional" autocomplete="off"></label>
+      <datalist id="movelist"></datalist>
       <button type="submit" class="primary">Create &amp; send to Bank</button>
       <div id="createmsg"></div>
     </form>
@@ -143,5 +145,5 @@
   <div id="sheet-body"></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
-<script src="app.js?v=1796696635"></script>
+<script src="app.js?v=1796703997"></script>
 </body></html>

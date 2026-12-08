@@ -30,6 +30,10 @@ GameVersion ParseVersion(string? v)
     throw new ArgumentException($"Unknown version: {v}");
 }
 
+string[] BallNames = { "None", "Master Ball", "Ultra Ball", "Great Ball", "Poké Ball", "Safari Ball", "Net Ball", "Dive Ball", "Nest Ball", "Repeat Ball", "Timer Ball", "Luxury Ball", "Premier Ball", "Dusk Ball", "Heal Ball", "Quick Ball", "Cherish Ball", "Fast Ball", "Level Ball", "Lure Ball", "Heavy Ball", "Love Ball", "Friend Ball", "Moon Ball", "Sport Ball", "Dream Ball", "Beast Ball", "Strange Ball", "Poké Ball (Hisui)", "Great Ball (Hisui)", "Ultra Ball (Hisui)", "Feather Ball", "Wing Ball", "Jet Ball", "Heavy Ball (Hisui)", "Leaden Ball", "Gigaton Ball", "Origin Ball" };
+
+static string At(IReadOnlyList<string> list, int i) => i >= 0 && i < list.Count ? list[i] : "";
+
 object Describe(PKM pk, string? id = null)
 {
     var la = new LegalityAnalysis(pk);
@@ -38,20 +42,20 @@ object Describe(PKM pk, string? id = null)
         id,
         file = id,
         species = pk.Species,
-        speciesName = S.specieslist[pk.Species],
+        speciesName = At(S.Species, pk.Species),
         form = pk.Form,
         nickname = pk.Nickname,
         level = pk.CurrentLevel,
         shiny = pk.IsShiny,
         gender = pk.Gender,
-        nature = S.natures[(int)pk.Nature],
-        ability = S.abilitylist[pk.Ability],
-        heldItem = pk.HeldItem == 0 ? null : S.itemlist[pk.HeldItem],
-        moves = new[] { pk.Move1, pk.Move2, pk.Move3, pk.Move4 }.Where(m => m != 0).Select(m => S.movelist[m]).ToArray(),
+        nature = At(S.Natures, (int)pk.Nature),
+        ability = pk.Ability > 0 ? At(S.Ability, pk.Ability) : null,
+        heldItem = pk.HeldItem == 0 ? null : At(S.Item, pk.HeldItem),
+        moves = new[] { pk.Move1, pk.Move2, pk.Move3, pk.Move4 }.Where(m => m != 0).Select(m => At(S.Move, m)).ToArray(),
         ivs = new[] { pk.IV_HP, pk.IV_ATK, pk.IV_DEF, pk.IV_SPA, pk.IV_SPD, pk.IV_SPE },
         evs = new[] { pk.EV_HP, pk.EV_ATK, pk.EV_DEF, pk.EV_SPA, pk.EV_SPD, pk.EV_SPE },
         stats = new[] { pk.Stat_HPMax, pk.Stat_ATK, pk.Stat_DEF, pk.Stat_SPA, pk.Stat_SPD, pk.Stat_SPE },
-        types = new[] { pk.PersonalInfo.Type1, pk.PersonalInfo.Type2 }.Distinct().Select(t => S.types[t]).ToArray(),
+        types = new[] { pk.PersonalInfo.Type1, pk.PersonalInfo.Type2 }.Distinct().Select(t => At(S.Types, t)).ToArray(),
         ot = pk.OriginalTrainerName,
         tid = pk.DisplayTID,
         version = pk.Version.ToString(),
@@ -63,6 +67,7 @@ object Describe(PKM pk, string? id = null)
         alpha = pk is IAlpha a && a.IsAlpha,
         gmax = pk is IGigantamax g && g.CanGigantamax,
         ball = pk.Ball,
+        ballName = pk.MaxBallID > 0 && pk.Ball > 0 ? At(BallNames, pk.Ball) : null,
         metLocation = SafeMet(pk),
         metLevel = pk.MetLevel,
         metDate = pk.MetDate?.ToString("yyyy-MM-dd"),
@@ -85,7 +90,7 @@ void ApplyMoves(PKM pk, string[]? moves)
 {
     if (moves is { Length: > 0 })
     {
-        var ids = moves.Take(4).Select(m => FindIndex(S.movelist, m, "move")).ToList();
+        var ids = moves.Take(4).Select(m => FindIndex(S.Move, m, "move")).ToList();
         while (ids.Count < 4) ids.Add(0);
         pk.SetMoves(ids.ToArray());
     }
@@ -96,8 +101,8 @@ void ApplyEdits(PKM pk, EditRequest r)
 {
     if (r.Level is int lv) pk.CurrentLevel = (byte)Math.Clamp(lv, 1, 100);
     if (!string.IsNullOrWhiteSpace(r.Nickname)) { pk.SetNickname(r.Nickname); }
-    if (!string.IsNullOrWhiteSpace(r.Nature)) { var n = (Nature)FindIndex(S.natures, r.Nature, "nature"); pk.Nature = n; }
-    if (!string.IsNullOrWhiteSpace(r.HeldItem)) pk.HeldItem = FindIndex(S.itemlist, r.HeldItem, "item");
+    if (!string.IsNullOrWhiteSpace(r.Nature)) { var n = (Nature)FindIndex(S.Natures, r.Nature, "nature"); pk.Nature = n; }
+    if (!string.IsNullOrWhiteSpace(r.HeldItem)) pk.HeldItem = FindIndex(S.Item, r.HeldItem, "item");
     if (r.Shiny == true && !pk.IsShiny) pk.SetShiny();
     if (r.Shiny == false && pk.IsShiny) pk.SetPIDGender(pk.Gender);
     if (r.Moves is { Length: > 0 }) ApplyMoves(pk, r.Moves);
@@ -106,66 +111,269 @@ void ApplyEdits(PKM pk, EditRequest r)
     pk.RefreshChecksum();
 }
 
+// ---------- Games PKHeX can create Pokémon for (one entry per game version with its own PKM format) ----------
+
+GameDef[] Games =
+[
+    new("RD", GameVersion.RD, 1, "Red"), new("GN", GameVersion.GN, 1, "Green (JP) / Blue (international)"),
+    new("BU", GameVersion.BU, 1, "Blue (JP)"), new("YW", GameVersion.YW, 1, "Yellow"),
+    new("GD", GameVersion.GD, 2, "Gold"), new("SI", GameVersion.SI, 2, "Silver"), new("C", GameVersion.C, 2, "Crystal"),
+    new("R", GameVersion.R, 3, "Ruby"), new("S", GameVersion.S, 3, "Sapphire"), new("E", GameVersion.E, 3, "Emerald"),
+    new("FR", GameVersion.FR, 3, "FireRed"), new("LG", GameVersion.LG, 3, "LeafGreen"),
+    new("FRX", GameVersion.FRX, 3, "FireRed (Switch)"), new("LGX", GameVersion.LGX, 3, "LeafGreen (Switch)"),
+    new("CXD", GameVersion.CXD, 3, "Colosseum / XD"),
+    new("D", GameVersion.D, 4, "Diamond"), new("P", GameVersion.P, 4, "Pearl"), new("Pt", GameVersion.Pt, 4, "Platinum"),
+    new("HG", GameVersion.HG, 4, "HeartGold"), new("SS", GameVersion.SS, 4, "SoulSilver"),
+    new("B", GameVersion.B, 5, "Black"), new("W", GameVersion.W, 5, "White"), new("B2", GameVersion.B2, 5, "Black 2"), new("W2", GameVersion.W2, 5, "White 2"),
+    new("X", GameVersion.X, 6, "X"), new("Y", GameVersion.Y, 6, "Y"), new("OR", GameVersion.OR, 6, "Omega Ruby"), new("AS", GameVersion.AS, 6, "Alpha Sapphire"),
+    new("SN", GameVersion.SN, 7, "Sun"), new("MN", GameVersion.MN, 7, "Moon"), new("US", GameVersion.US, 7, "Ultra Sun"), new("UM", GameVersion.UM, 7, "Ultra Moon"),
+    new("GP", GameVersion.GP, 7, "Let's Go, Pikachu!"), new("GE", GameVersion.GE, 7, "Let's Go, Eevee!"),
+    new("SW", GameVersion.SW, 8, "Sword"), new("SH", GameVersion.SH, 8, "Shield"),
+    new("BD", GameVersion.BD, 8, "Brilliant Diamond"), new("SP", GameVersion.SP, 8, "Shining Pearl"), new("PLA", GameVersion.PLA, 8, "Legends: Arceus"),
+    new("SL", GameVersion.SL, 9, "Scarlet"), new("VL", GameVersion.VL, 9, "Violet"), new("ZA", GameVersion.ZA, 9, "Legends: Z-A"),
+];
+string GenLabel(int g) => "Generation " + g;
+
+GameDef GameFor(GameVersion v) => Games.FirstOrDefault(g => g.Version == v) ?? new GameDef(v.ToString(), v, 0, GameInfo.GetVersionName(v));
+
+SaveFile SaveFor(GameVersion v)
+{
+    try { return BlankSaveFile.Get(v); }
+    catch { throw new ArgumentException($"{GameInfo.GetVersionName(v)} is not a game PKHeX can create Pokémon for"); }
+}
+
+// Wild/catchable ball sets per game, from PKHeX's own ball-legality tables (internal type, so read via reflection).
+var ballLegalityType = typeof(PKM).Assembly.GetType("PKHeX.Core.BallUseLegality");
+var getWildBalls = ballLegalityType?.GetMethod("GetWildBalls", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+var isBallPermitted = ballLegalityType?.GetMethod("IsBallPermitted", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+List<byte> GameBalls(GameVersion v, SaveFile sav)
+{
+    var blank = EntityBlank.GetBlank(sav);
+    if (blank.MaxBallID <= 0) return new List<byte>(); // Gen 1/2: the ball is not stored
+    var res = new List<byte>();
+    try
+    {
+        var mask = (ulong)getWildBalls!.Invoke(null, new object[] { (byte)sav.Generation, v })!;
+        for (byte b = 1; b <= blank.MaxBallID && b < BallNames.Length; b++)
+            if ((bool)isBallPermitted!.Invoke(null, new object[] { mask, b })!) res.Add(b);
+    }
+    catch { for (byte b = 1; b <= blank.MaxBallID && b < BallNames.Length; b++) res.Add(b); }
+    return res;
+}
+
+List<ushort> PreEvolutions(EvolutionTree tree, ushort species)
+{
+    var res = new List<ushort>();
+    var stack = new Stack<ushort>();
+    stack.Push(species);
+    while (stack.Count > 0)
+    {
+        var cur = stack.Pop();
+        var node = tree.Reverse.GetReverse(cur, 0);
+        foreach (var p in new[] { node.First.Species, node.Second.Species })
+            if (p != 0 && p != species && !res.Contains(p)) { res.Add(p); stack.Push(p); }
+    }
+    return res;
+}
+
+// Can pk (whose species is a pre-evolution) become `target` by evolving? Returns the evolution steps' destination forms.
+bool CanEvolveTo(EvolutionTree tree, ushort from, byte fromForm, ushort target, out List<(ushort Species, byte Form)> path)
+{
+    path = new();
+    // breadth-first search forward through the evolution tree
+    var queue = new Queue<(ushort sp, byte form, List<(ushort, byte)> path)>();
+    queue.Enqueue((from, fromForm, new()));
+    var seen = new HashSet<(ushort, byte)> { (from, fromForm) };
+    while (queue.Count > 0)
+    {
+        var (sp, form, p) = queue.Dequeue();
+        foreach (var link in tree.Forward.GetForward(sp, form).ToArray())
+        {
+            if (link.Species == 0) continue;
+            byte lf = link.Form == 255 ? form : link.Form;
+            if (!seen.Add((link.Species, lf))) continue;
+            var np = new List<(ushort, byte)>(p) { (link.Species, lf) };
+            if (link.Species == target) { path = np; return true; }
+            if (np.Count < 3) queue.Enqueue((link.Species, lf, np));
+        }
+    }
+    return false;
+}
+
+void FixDerivedValues(PKM pk)
+{
+    if (pk is PB7 pb) { pb.ResetCalculatedValues(); pb.ResetPartyStats(); pb.ResetCP(); }
+    if (pk is IAwakened aw) AwakeningUtil.AwakeningMinimum(aw);
+    if (pk is IScaledSize) pk.ResetPartyStats();
+}
+
+void SetLevelUpMoves(PKM pk, GameVersion v)
+{
+    try
+    {
+        var ls = GameData.GetLearnSource(v).GetLearnset(pk.Species, pk.Form);
+        var mv = ls.GetMoveRange(pk.CurrentLevel, 0).ToArray().Where(m => m != 0).Distinct().TakeLast(4).Select(m => (ushort)m).ToList();
+        if (mv.Count == 0) return;
+        while (mv.Count < 4) mv.Add(0);
+        pk.SetMoves(mv.ToArray());
+        pk.HealPP();
+    }
+    catch { }
+}
+
+bool IsLegal(PKM pk) { try { return new LegalityAnalysis(pk).Valid; } catch { return false; } }
+
+bool VersionMatches(PKM pk, GameVersion v) => pk.Version == v || GameUtil.Contains(pk.Version, v);
+
 (PKM pk, string method) Generate(CreateRequest r)
 {
     var ver = ParseVersion(r.Version);
-    var species = FindIndex(S.specieslist, r.Species, "species");
+    var species = FindIndex(S.Species, r.Species, "species");
     if (species == 0) throw new ArgumentException("species is required");
     var level = (byte)Math.Clamp(r.Level ?? 5, 1, 100);
-    var sav = BlankSaveFile.Get(ver);
+    var sav = SaveFor(ver);
+    var pt = GameData.GetPersonal(ver);
+    var game = GameFor(ver);
+    if (species > pt.MaxSpeciesID || !pt.IsSpeciesInGame(species))
+        throw new ArgumentException($"{At(S.Species, species)} is not in {game.Name}");
     var tr = new SimpleTrainerInfo(ver) { OT = r.Ot ?? "Hunter", TID16 = 12345, SID16 = 54321, Language = (int)LanguageID.English };
 
-    Nature nature = string.IsNullOrWhiteSpace(r.Nature) ? Nature.Random : (Nature)FindIndex(S.natures, r.Nature, "nature");
+    Nature nature = string.IsNullOrWhiteSpace(r.Nature) ? Nature.Random : (Nature)FindIndex(S.Natures, r.Nature, "nature");
     var criteria = EncounterCriteria.Unrestricted with
     {
         Nature = nature,
         Shiny = r.Shiny == true ? Shiny.Always : Shiny.Random,
     };
 
-    var template = EntityBlank.GetBlank(sav);
-    template.Species = species;
-    template.Form = (byte)(r.Form ?? 0);
-    var encs = EncounterMovesetGenerator.GenerateEncounters(template, tr, ReadOnlyMemory<ushort>.Empty, ver).ToList();
-    int Rank(IEncounterInfo e) => e is MysteryGift ? 3 : e.GetType().Name.Contains("Trade") ? 2 : e.LevelMin <= level ? 0 : 1;
-    var ordered = encs.Where(e => !e.IsEgg && e.Species == species).OrderBy(Rank).ThenBy(e => e.LevelMin).Take(40);
-    (PKM pk, string m, bool valid, bool lvlOk)? best = null;
-    foreach (var enc in ordered)
+    // Form: requested, else 0 if present, else the first form that exists in this game (e.g. Hisuian forms in Legends: Arceus).
+    var pi0 = pt.GetFormEntry(species, 0);
+    byte form = 0;
+    if (r.Form != null) form = (byte)Math.Max(0, r.Form.Value);
+    else
     {
-        try
-        {
-            var pk = enc.ConvertToPKM(tr, criteria);
-            if (pk.IsEgg) continue;
-            if (pk.MetLevel <= level) pk.CurrentLevel = level;
-            if (r.Shiny == true && !pk.IsShiny) pk.SetShiny();
-            if (r.Moves is { Length: > 0 }) ApplyMoves(pk, r.Moves);
-            if (!string.IsNullOrWhiteSpace(r.Nickname)) pk.SetNickname(r.Nickname);
-            if (!string.IsNullOrWhiteSpace(r.HeldItem)) pk.HeldItem = FindIndex(S.itemlist, r.HeldItem, "item");
-            pk.ResetPartyStats();
-            pk.RefreshChecksum();
-            var valid = new LegalityAnalysis(pk).Valid;
-            var lvlOk = pk.CurrentLevel == level;
-            var m = $"encounter:{enc.GetType().Name} (lv {enc.LevelMin}-{enc.LevelMax})";
-            if (valid && lvlOk) return (pk, m);
-            if (best == null || (valid && !best.Value.valid)) best = (pk, m, valid, lvlOk);
-        }
-        catch { /* try next encounter */ }
+        if (!pt.IsPresentInGame(species, 0))
+            for (byte f = 1; f < pi0.FormCount; f++) if (pt.IsPresentInGame(species, f)) { form = f; break; }
     }
-    if (best is { } b && (b.valid || r.AllowIllegal != false)) return (b.pk, b.m + (b.lvlOk ? "" : " [requested level below lowest legal encounter]"));
-    // Fallback: simple blank-entity generator (may not be legal)
-    var fb = EntityBlank.GetBlank(sav);
-    fb.Species = species; fb.Form = (byte)(r.Form ?? 0);
-    fb.Version = ver; fb.Language = (int)LanguageID.English;
-    fb.OriginalTrainerName = tr.OT; fb.TID16 = tr.TID16; fb.SID16 = tr.SID16;
-    fb.ClearNickname();
-    fb.PID = Util.Rand32(); fb.EncryptionConstant = Util.Rand32();
-    fb.Nature = nature == Nature.Random ? (Nature)Util.Rand.Next(25) : nature;
-    fb.RefreshAbility(0);
-    fb.MetLevel = level; fb.CurrentLevel = level;
-    fb.SetRandomIVs();
-    if (r.Shiny == true) fb.SetShiny();
-    ApplyMoves(fb, r.Moves);
-    fb.ResetPartyStats(); fb.RefreshChecksum();
-    return (fb, "fallback:blank");
+    int? wantAbility = string.IsNullOrWhiteSpace(r.Ability) ? null : FindIndex(S.Ability, r.Ability, "ability");
+    int? wantBall = string.IsNullOrWhiteSpace(r.Ball) ? null : FindIndex(BallNames, r.Ball, "ball");
+
+    var tree = EvolutionTree.GetEvolutionTree(sav.Context);
+    var sources = new List<ushort> { species };
+    sources.AddRange(PreEvolutions(tree, species));
+
+    var candidates = new List<(PKM pk, string m, int score)>();
+    (PKM pk, string m)? anyLegal = null, anyResult = null;
+    foreach (var src in sources)
+    {
+        var template = EntityBlank.GetBlank(sav);
+        template.Species = src;
+        if (src == species) template.Form = form;
+        List<IEncounterable> encs;
+        try { encs = EncounterMovesetGenerator.GenerateEncounters(template, tr, ReadOnlyMemory<ushort>.Empty, ver).ToList(); }
+        catch { continue; }
+        int Rank(IEncounterable e) => e is MysteryGift ? 3 : e.GetType().Name.Contains("Trade") ? 2 : e.IsEgg ? 1 : 0;
+        foreach (var enc in encs.OrderBy(Rank).Take(60))
+        {
+            PKM pk;
+            try { pk = enc.ConvertToPKM(tr, criteria); } catch { continue; }
+            if (pk.IsEgg) continue;
+            string evoNote = "";
+            if (pk.Species != species)
+            {
+                if (!CanEvolveTo(tree, pk.Species, pk.Form, species, out var path)) continue;
+                var dest = path[^1];
+                pk.Species = species;
+                pk.Form = r.Form != null ? form : (dest.Form != 0 || path.Count > 0 ? dest.Form : pk.Form);
+                if (r.Form != null) pk.Form = form;
+                pk.ClearNickname();
+                pk.RefreshAbility(pk.AbilityNumber >> 1);
+                FixDerivedValues(pk);
+                evoNote = " evolved";
+            }
+            else if (r.Form != null && pk.Form != form)
+            {
+                pk.Form = form;
+                pk.RefreshAbility(pk.AbilityNumber >> 1);
+                FixDerivedValues(pk);
+            }
+
+            // Level choices: requested level first, then the encounter's own level, then common evolution levels.
+            var levels = new List<byte> { level };
+            foreach (var l in new[] { pk.CurrentLevel, (byte)Math.Max(pk.MetLevel, (byte)1), (byte)20, (byte)30, (byte)36, (byte)40, (byte)50, (byte)55, (byte)60, (byte)100 })
+                if (!levels.Contains(l)) levels.Add(l);
+            foreach (var lv in levels)
+            {
+                var c = pk.Clone();
+                if (c.MetLevel > lv && !enc.IsEgg) continue;
+                c.CurrentLevel = lv;
+                FixDerivedValues(c);
+                bool legal = IsLegal(c);
+                if (!legal && r.Moves is not { Length: > 0 }) { SetLevelUpMoves(c, ver); FixDerivedValues(c); legal = IsLegal(c); }
+                if (legal)
+                {
+                    int score = 0;
+                    if (lv == level) score += 100;
+                    else if (lv > level) score += 40 - Math.Min(30, lv - level); // slightly above is better than far above
+                    else score += 20 - Math.Min(15, level - lv);
+                    if (VersionMatches(c, ver)) score += 50;
+                    if (Rank(enc) == 0) score += 10; else if (Rank(enc) == 1) score += 6;
+                    if (c.Form == form) score += 5;
+                    candidates.Add((c, $"encounter:{enc.GetType().Name}{(enc.IsEgg ? " (egg)" : "")} (lv {enc.LevelMin}-{enc.LevelMax}){evoNote}", score));
+                    break;
+                }
+            }
+            if (anyResult == null) anyResult = (pk, $"encounter:{enc.GetType().Name}");
+        }
+    }
+
+    PKM chosen;
+    string method;
+    if (candidates.Count > 0)
+    {
+        var best = candidates.OrderByDescending(c => c.score).First();
+        chosen = best.pk; method = best.m;
+    }
+    else
+    {
+        // Fallback: simple blank-entity generator (not legal)
+        var fb = EntityBlank.GetBlank(sav);
+        fb.Species = species; fb.Form = form;
+        fb.Version = ver; fb.Language = (int)LanguageID.English;
+        fb.OriginalTrainerName = tr.OT; fb.TID16 = tr.TID16; fb.SID16 = tr.SID16;
+        fb.ClearNickname();
+        fb.PID = Util.Rand32(); fb.EncryptionConstant = Util.Rand32();
+        fb.Nature = nature == Nature.Random ? (Nature)Util.Rand.Next(25) : nature;
+        fb.RefreshAbility(0);
+        fb.MetLevel = level; fb.CurrentLevel = level;
+        fb.SetRandomIVs();
+        FixDerivedValues(fb);
+        chosen = fb; method = "fallback:blank";
+    }
+
+    // Optional details. Each is kept only if the result stays legal (or the base result was already not legal).
+    bool baseLegal = IsLegal(chosen);
+    void TryApply(Action<PKM> apply)
+    {
+        var c = chosen.Clone();
+        try { apply(c); } catch { return; }
+        c.ResetPartyStats(); c.RefreshChecksum();
+        if (!baseLegal || IsLegal(c)) chosen = c;
+    }
+    if (r.Shiny == true && !chosen.IsShiny) TryApply(c => c.SetShiny());
+    if (wantAbility is int ab && ab > 0 && chosen.Ability != ab && chosen.Ability > 0)
+    {
+        var pinfo = pt.GetFormEntry(chosen.Species, chosen.Form);
+        int idx = pinfo.GetIndexOfAbility(ab);
+        if (idx >= 0) TryApply(c => c.RefreshAbility(idx));
+    }
+    if (wantBall is int ball && ball > 0 && chosen.MaxBallID > 0) TryApply(c => c.Ball = (byte)ball);
+    if (r.Moves is { Length: > 0 }) TryApply(c => ApplyMoves(c, r.Moves));
+    if (!string.IsNullOrWhiteSpace(r.Nickname)) { chosen.SetNickname(r.Nickname); }
+    if (!string.IsNullOrWhiteSpace(r.HeldItem) && chosen.Format >= 2) { try { chosen.HeldItem = FindIndex(S.Item, r.HeldItem, "item"); } catch { } }
+    chosen.ResetPartyStats();
+    chosen.RefreshChecksum();
+    if (chosen.CurrentLevel != level) method += $" [level {chosen.CurrentLevel} instead of {level} to stay legal]";
+    return (chosen, method);
 }
 
 var defaultBox = Environment.GetEnvironmentVariable("PKVAULT_TARGET_BOX") ?? "0";
@@ -223,11 +431,94 @@ PKM? Load(string id)
 }
 
 app.MapGet("/", () => new { service = "pkmaker", pkhex = typeof(PKM).Assembly.GetName().Version?.ToString(), outDir, vaultUrl,
-    endpoints = new[] { "GET /health", "GET /species", "GET /pkm", "GET /pkm/{id}", "GET /pkm/{id}/file", "POST /create", "PATCH /pkm/{id}", "DELETE /pkm/{id}", "POST /push", "GET/PUT /meta", "POST /import?name=&box=", "PUT /pkm/{id}/markings", "GET /export?path=", "GET /export-save?save=&box=&slot=" } });
+    endpoints = new[] { "GET /health", "GET /games", "GET /gamedata?version=&species=&form=", "GET /species", "GET /pkm", "GET /pkm/{id}", "GET /pkm/{id}/file", "POST /create", "PATCH /pkm/{id}", "DELETE /pkm/{id}", "POST /push", "GET/PUT /meta", "POST /import?name=&box=", "PUT /pkm/{id}/markings", "GET /export?path=", "GET /export-save?save=&box=&slot=" } });
 app.MapGet("/health", () => Results.Ok(new { ok = true }));
-app.MapGet("/species", () => S.specieslist.Select((n, i) => new { id = i, name = n }).Skip(1).Where(x => x.id <= 1025));
-app.MapGet("/names", () => new { species = S.specieslist, moves = S.movelist, natures = S.natures.Take(25), types = S.types, items = S.itemlist, abilities = S.abilitylist });
-app.MapGet("/natures", () => S.natures.Take(25));
+// Games grouped by generation, with the PKM file format each one writes.
+app.MapGet("/games", () => Games.GroupBy(g => g.Gen).OrderBy(g => g.Key).Select(g => new
+{
+    generation = g.Key,
+    label = GenLabel(g.Key),
+    games = g.Select(x =>
+    {
+        var sav = BlankSaveFile.Get(x.Version);
+        var blank = EntityBlank.GetBlank(sav);
+        return new { code = x.Code, id = (int)x.Version, name = x.Name, format = blank.Extension, context = sav.Context.ToString(),
+            hasAbilities = blank.Ability >= 0, hasBalls = blank.MaxBallID > 0, hasNatures = sav.Generation >= 3 };
+    }),
+}));
+
+// What a game allows: species list (only species present in that game), balls, and for one species its forms, abilities and learnable moves.
+app.MapGet("/gamedata", (string? version, string? species, int? form) =>
+{
+    try
+    {
+        var ver = ParseVersion(version);
+        var sav = SaveFor(ver);
+        var pt = GameData.GetPersonal(ver);
+        var blank = EntityBlank.GetBlank(sav);
+        var game = GameFor(ver);
+        var speciesList = new List<object>();
+        for (ushort sp = 1; sp <= Math.Min(pt.MaxSpeciesID, (ushort)1025); sp++)
+            if (pt.IsSpeciesInGame(sp)) speciesList.Add(new { id = sp, name = At(S.Species, sp) });
+        var balls = GameBalls(ver, sav).Select(b => new { id = b, name = BallNames[b] });
+        object? detail = null;
+        if (!string.IsNullOrWhiteSpace(species))
+        {
+            var sp = FindIndex(S.Species, species, "species");
+            var pi = pt.GetFormEntry(sp, 0);
+            var forms = new List<object>();
+            for (byte f = 0; f < Math.Max((byte)1, pi.FormCount); f++)
+            {
+                if (!pt.IsPresentInGame(sp, f)) continue;
+                string fn = "";
+                try { fn = FormConverter.GetStringFromForm(sp, f, S, sav.Context); } catch { }
+                forms.Add(new { id = f, name = string.IsNullOrWhiteSpace(fn) ? (f == 0 ? "Normal" : $"Form {f}") : fn });
+            }
+            byte formId = (byte)(form ?? (forms.Count > 0 ? ((dynamic)forms[0]).id : 0));
+            var pif = pt.GetFormEntry(sp, formId);
+            var abilities = new List<object>();
+            if (blank.Ability >= 0)
+                for (int i = 0; i < pif.AbilityCount; i++)
+                {
+                    var a = pif.GetAbilityAtIndex(i);
+                    if (a <= 0 || abilities.Any(x => ((dynamic)x).id == a)) continue;
+                    abilities.Add(new { id = a, name = At(S.Ability, a), hidden = i == 2 });
+                }
+            var moves = new SortedSet<ushort>();
+            try
+            {
+                var ls = GameData.GetLearnSource(ver);
+                var tmp = EntityBlank.GetBlank(sav);
+                tmp.Species = sp; tmp.Form = formId; tmp.CurrentLevel = 100;
+                var buf = new bool[S.Move.Count];
+                ls.GetAllMoves(buf, tmp, new EvoCriteria { Species = sp, Form = formId, LevelMax = 100 }, MoveSourceType.All);
+                for (int i = 1; i < buf.Length; i++) if (buf[i]) moves.Add((ushort)i);
+                foreach (var m in ls.GetEggMoves(sp, formId)) if (m != 0) moves.Add(m);
+            }
+            catch { }
+            detail = new
+            {
+                id = sp,
+                name = At(S.Species, sp),
+                inGame = pt.IsSpeciesInGame(sp),
+                forms,
+                abilities,
+                moves = moves.Select(m => new { id = m, name = At(S.Move, m) }).OrderBy(m => m.name),
+            };
+        }
+        return Results.Ok(new
+        {
+            code = game.Code, version = (int)ver, name = game.Name, generation = sav.Generation, format = blank.Extension,
+            hasAbilities = blank.Ability >= 0, hasBalls = blank.MaxBallID > 0, hasNatures = sav.Generation >= 3,
+            balls, species = speciesList, detail,
+        });
+    }
+    catch (ArgumentException e) { return Results.BadRequest(new { error = e.Message }); }
+});
+
+app.MapGet("/species", () => S.Species.Select((n, i) => new { id = i, name = n }).Skip(1).Where(x => x.id <= 1025));
+app.MapGet("/names", () => new { species = S.Species, moves = S.Move, natures = S.Natures.Take(25), types = S.Types, items = S.Item, abilities = S.Ability });
+app.MapGet("/natures", () => S.Natures.Take(25));
 
 app.MapGet("/pkm", () => Directory.GetFiles(outDir).Select(p => { try { var pk = Load(Path.GetFileName(p)); return pk == null ? null : Describe(pk, Path.GetFileName(p)); } catch { return null; } }).Where(x => x != null));
 app.MapGet("/pkm/{id}", (string id) => Load(id) is { } pk ? Results.Ok(Describe(pk, SafeId(id))) : Results.NotFound());
@@ -238,7 +529,7 @@ app.MapPost("/create", async (CreateRequest r, IHttpClientFactory f) =>
     try
     {
         var (pk, method) = Generate(r);
-        var id = $"{S.specieslist[pk.Species].ToLowerInvariant().Replace(' ', '-')}-{Guid.NewGuid().ToString("N")[..8]}.{pk.Extension}";
+        var id = $"{S.Species[pk.Species].ToLowerInvariant().Replace(' ', '-')}-{Guid.NewGuid().ToString("N")[..8]}.{pk.Extension}";
         object? push = null;
         if (r.Push != false)
         {
@@ -330,7 +621,7 @@ app.MapGet("/export-save", (string save, int box, int slot) =>
     }
     catch { }
     if (pk == null || pk.Species == 0) return Results.NotFound(new { error = "no Pokémon in that slot (daycare and special slots are not exportable)" });
-    var name = $"{S.specieslist[pk.Species].ToLowerInvariant().Replace(' ', '-')}-{pk.PID:x8}.{pk.Extension}";
+    var name = $"{S.Species[pk.Species].ToLowerInvariant().Replace(' ', '-')}-{pk.PID:x8}.{pk.Extension}";
     return Results.File(Stored(pk), "application/octet-stream", name);
 });
 
@@ -365,7 +656,7 @@ app.MapPost("/import", async (HttpRequest req, IHttpClientFactory f) =>
     var pk = EntityFormat.GetFromBytes(data, ctx);
     if (pk == null || pk.Species == 0) return Results.BadRequest(new { error = "PKHeX could not read this file" });
     var ext = pk.Extension;
-    var id = $"{S.specieslist[pk.Species].ToLowerInvariant().Replace(' ', '-')}-{Guid.NewGuid().ToString("N")[..8]}.{ext}";
+    var id = $"{S.Species[pk.Species].ToLowerInvariant().Replace(' ', '-')}-{Guid.NewGuid().ToString("N")[..8]}.{ext}";
     await File.WriteAllBytesAsync(Path.Combine(outDir, id), Stored(pk));
     var push = await PushToVault(f, id, string.IsNullOrWhiteSpace(box) ? null : box);
     return Results.Ok(new { pokemon = Describe(pk, id), push });
@@ -374,5 +665,6 @@ app.MapPost("/import", async (HttpRequest req, IHttpClientFactory f) =>
 app.Run();
 
 record CreateRequest(string Species, int? Level, string? Version, bool? Shiny, string? Nature, string[]? Moves,
-    string? Nickname, string? HeldItem, int? Form, string? Ot, bool? Push, bool? AllowIllegal);
+    string? Nickname, string? HeldItem, int? Form, string? Ot, bool? Push, bool? AllowIllegal, string? Ability, string? Ball);
 record EditRequest(int? Level, string? Nickname, string? Nature, bool? Shiny, string[]? Moves, string? HeldItem, int[]? Ivs);
+record GameDef(string Code, GameVersion Version, int Gen, string Name);

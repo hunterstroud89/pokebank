@@ -64,6 +64,7 @@ function show(id) {
   if (id === 'dex') renderDex();
   if (id === 'transfer') renderTransfer();
   if (id === 'boxes') renderBoxes();
+  if (id === 'create') initCreate();
   if (id === 'stats') renderStats();
   window.scrollTo(0, 0);
   history.replaceState(null, '', '#' + id);
@@ -76,7 +77,7 @@ async function loadNames() {
   if (names) return;
   try {
     names = await api('api/maker/names');
-    $('#specieslist').innerHTML = names.species.slice(1, 1026).map(s => `<option value="${esc(s)}">`).join('');
+    if (!gameData) $('#specieslist').innerHTML = names.species.slice(1, 1026).map(s => `<option value="${esc(s)}">`).join('');
     $('#natures').innerHTML += names.natures.map(n => `<option>${esc(n)}</option>`).join('');
   } catch (e) { console.warn(e); }
 }
@@ -949,19 +950,86 @@ async function dexEntry(s) {
   draw();
 }
 
+/* ---------- create: every generation/game PKHeX can create, limited to what that game allows ---------- */
+let gamesByGen = null, gameData = null, gameDetail = null, createReady = false;
+async function initCreate() {
+  if (createReady) return;
+  createReady = true;
+  try { gamesByGen = await api('api/maker/games'); } catch (e) { createReady = false; return; }
+  const gen = $('#c-gen');
+  gen.innerHTML = gamesByGen.map(g => `<option value="${g.generation}">${esc(g.label)}</option>`).join('');
+  gen.value = '9';
+  fillGameSelect('SL');
+  await loadGameData();
+}
+function fillGameSelect(code) {
+  const g = gamesByGen.find(x => String(x.generation) === $('#c-gen').value) || gamesByGen[0];
+  $('#c-game').innerHTML = g.games.map(x => `<option value="${esc(x.code)}">${esc(x.name)}</option>`).join('');
+  if (code && g.games.some(x => x.code === code)) $('#c-game').value = code;
+}
+async function loadGameData() {
+  const v = $('#c-game').value;
+  try { gameData = await api('api/maker/gamedata?version=' + encodeURIComponent(v)); } catch (e) { $('#c-gameinfo').textContent = e.message; return; }
+  $('#specieslist').innerHTML = gameData.species.map(s => `<option value="${esc(s.name)}">#${s.id}</option>`).join('');
+  const bits = [`Writes .${gameData.format} files`, `${gameData.species.length} species in this game`];
+  if (!gameData.hasAbilities) bits.push('no abilities in Gen 1–2');
+  if (!gameData.hasBalls) bits.push('balls not stored in Gen 1–2');
+  $('#c-gameinfo').textContent = bits.join(' · ');
+  $('#c-naturewrap').hidden = !gameData.hasNatures;
+  $('#c-ballwrap').hidden = !gameData.hasBalls;
+  $('#c-ball').innerHTML = '<option value="">Default</option>' + gameData.balls.map(b => `<option value="${esc(b.name)}">${esc(b.name)}</option>`).join('');
+  const sp = $('#c-species');
+  if (sp.value && !gameData.species.some(s => s.name.toLowerCase() === sp.value.trim().toLowerCase())) {
+    sp.value = gameData.species.length ? gameData.species[0].name : '';
+  }
+  await loadSpeciesDetail();
+}
+async function loadSpeciesDetail() {
+  const v = $('#c-game').value, sp = $('#c-species').value.trim();
+  gameDetail = null;
+  if (!sp || !gameData || !gameData.species.some(s => s.name.toLowerCase() === sp.toLowerCase())) { $('#c-formwrap').hidden = true; $('#c-abilwrap').hidden = true; $('#movelist').innerHTML = ''; return; }
+  try { const d = await api(`api/maker/gamedata?version=${encodeURIComponent(v)}&species=${encodeURIComponent(sp)}`); gameDetail = d.detail; } catch (e) { return; }
+  if (!gameDetail) return;
+  const forms = gameDetail.forms || [];
+  $('#c-formwrap').hidden = forms.length <= 1;
+  $('#c-form').innerHTML = forms.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+  const ab = gameDetail.abilities || [];
+  $('#c-abilwrap').hidden = !gameData.hasAbilities || ab.length === 0;
+  $('#c-ability').innerHTML = '<option value="">Default</option>' + ab.map(a => `<option value="${esc(a.name)}">${esc(a.name)}${a.hidden ? ' (Hidden)' : ''}</option>`).join('');
+  $('#movelist').innerHTML = (gameDetail.moves || []).map(m => `<option value="${esc(m.name)}">`).join('');
+}
+async function loadFormDetail() {
+  const v = $('#c-game').value, sp = $('#c-species').value.trim(), f = $('#c-form').value;
+  if (!sp) return;
+  try {
+    const d = await api(`api/maker/gamedata?version=${encodeURIComponent(v)}&species=${encodeURIComponent(sp)}&form=${encodeURIComponent(f)}`);
+    if (!d.detail) return;
+    const ab = d.detail.abilities || [];
+    $('#c-ability').innerHTML = '<option value="">Default</option>' + ab.map(a => `<option value="${esc(a.name)}">${esc(a.name)}${a.hidden ? ' (Hidden)' : ''}</option>`).join('');
+    $('#movelist').innerHTML = (d.detail.moves || []).map(m => `<option value="${esc(m.name)}">`).join('');
+  } catch (e) { }
+}
+$('#c-gen').onchange = async () => { fillGameSelect(); await loadGameData(); };
+$('#c-game').onchange = loadGameData;
+$('#c-species').onchange = loadSpeciesDetail;
+$('#c-form').onchange = loadFormDetail;
+
 /* ---------- create ---------- */
 $('#create').onsubmit = async ev => {
   ev.preventDefault();
   const f = new FormData(ev.target), btn = ev.target.querySelector('button'), msg = $('#createmsg');
-  const body = { species: f.get('species'), level: +f.get('level') || 5, version: f.get('version'), shiny: !!f.get('shiny'),
-    nature: f.get('nature') || null, nickname: f.get('nickname') || null,
+  const body = { species: (f.get('species') || '').trim(), level: +f.get('level') || 5, version: f.get('version'), shiny: !!f.get('shiny'),
+    nature: $('#c-naturewrap').hidden ? null : (f.get('nature') || null), nickname: f.get('nickname') || null,
+    form: $('#c-formwrap').hidden ? null : +f.get('form'), ability: $('#c-abilwrap').hidden ? null : (f.get('ability') || null),
+    ball: $('#c-ballwrap').hidden ? null : (f.get('ball') || null),
     moves: (f.get('moves') || '').split(',').map(s => s.trim()).filter(Boolean) };
   btn.disabled = true; msg.className = ''; msg.textContent = 'Generating with PKHeX…';
   try {
     const r = await api('api/maker/create', J('POST', body));
     const p = r.pokemon;
     msg.className = p.legal ? 'ok' : 'bad';
-    msg.textContent = `${p.speciesName} Lv.${p.level} created (${p.legal ? 'legal' : 'not legal'}). ${r.push && r.push.rescanned ? 'Added to PokéBank.' : 'PKVault rescan failed.'}`;
+    const gname = ($('#c-game').selectedOptions[0] || {}).textContent || p.version;
+    msg.textContent = `${p.speciesName} Lv.${p.level} (${gname}, .${p.extension}) created (${p.legal ? 'legal' : 'not legal'}). ${r.push && r.push.rescanned ? 'Added to PokéBank.' : 'PKVault rescan failed.'}`;
     await load();
   } catch (e) { msg.className = 'bad'; msg.textContent = e.message; }
   btn.disabled = false;
@@ -970,6 +1038,7 @@ $('#create').onsubmit = async ev => {
 load().then(() => {
   const [h, extra] = location.hash.replace('#', '').split('/');
   if (h && $('#scr-' + h)) show(h);
+  else if (h === 'create' || !$('#scr-create').hidden) initCreate();
   if (h === 'boxes' && extra && ['list', 'all'].includes(extra)) setBoxView(extra);
   if (extra === 'sum' && pkms[0]) openSummary(pkms[0]);
 });
