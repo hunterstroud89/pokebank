@@ -159,7 +159,8 @@ void draw_sprite(int x, int y, int w, int h, const Sprite *sp) {
         for (int yy = 0; yy < sp->h && yy < 32; yy++) {
             for (int xx = 0; xx < sp->w && xx < 32; xx++) {
                 const uint8_t *s = sp->rgba + (yy * sp->w + xx) * 4;
-                u32 pixel = (u32)s[0] | ((u32)s[1] << 8) | ((u32)s[2] << 16) | ((u32)s[3] << 24);
+                /* GPU_RGBA8 memory order is A, B, G, R. C2D_Color32 is the other way around. */
+                u32 pixel = (u32)s[3] | ((u32)s[2] << 8) | ((u32)s[1] << 16) | ((u32)s[0] << 24);
                 write_texel(dst, 32, xx, yy, pixel);
             }
         }
