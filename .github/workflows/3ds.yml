@@ -34,6 +34,8 @@ jobs:
           # image does not have, so the CIA is packed on the runner in the next step.
           docker run --rm -v "$GITHUB_WORKSPACE":/work -w /work devkitpro/devkitarm \
             make -C 3ds pokebank.3dsx
+          # The container runs as root, so the runner cannot write the CIA next to the elf.
+          sudo chown -R "$(id -u):$(id -g)" 3ds
       - name: Pack the CIA
         run: |
           sh 3ds/tools/fetch_cia_tools.sh "$RUNNER_TEMP/cia-tools"
