@@ -1,0 +1,65 @@
+name: 3DS
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3
+      - name: Run the host preview
+        run: bash 3ds/tools/run_preview.sh "${{ runner.temp }}/preview"
+      - name: Upload preview frames
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokebank-3ds-preview
+          path: ${{ runner.temp }}/preview/*.png
+          if-no-files-found: error
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the 3dsx
+        run: |
+          # The image is Debian and has no pacman binary (the helper is dkp-pacman).
+          # It already contains the compiler. makerom needs glibc 2.38, which this
+          # image does not have, so the CIA is packed on the runner in the next step.
+          docker run --rm -v "$GITHUB_WORKSPACE":/work -w /work devkitpro/devkitarm \
+            make -C 3ds pokebank.3dsx
+          # The container runs as root, so the runner cannot write the CIA next to the elf.
+          sudo chown -R "$(id -u):$(id -g)" 3ds
+      - name: Pack the CIA
+        run: |
+          sh 3ds/tools/fetch_cia_tools.sh "$RUNNER_TEMP/cia-tools"
+          export PATH="$RUNNER_TEMP/cia-tools:$PATH"
+          sh 3ds/tools/make_cia.sh
+          test -s 3ds/pokebank.cia
+      - name: Collect binaries
+        run: |
+          mkdir -p dist
+          test -s 3ds/pokebank.3dsx
+          test -s 3ds/pokebank.cia
+          test -s 3ds/pokebank.smdh
+          cp 3ds/pokebank.3dsx dist/PokeBank.3dsx
+          cp 3ds/pokebank.smdh dist/PokeBank.smdh
+          cp 3ds/pokebank.cia dist/PokeBank.cia
+          ls -l dist
+      - name: Upload 3DS binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokebank-3ds
+          path: dist/*
+          if-no-files-found: error
+      - name: Attach binaries to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/3ds-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
