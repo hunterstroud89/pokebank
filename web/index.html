@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16b3a6">
+<title>PokéBank Home</title>
+<link rel="stylesheet" href="style.css?v=1796696635"></head>
+<body>
+<div id="app">
+  <!-- MENU -->
+  <section class="screen" id="scr-menu">
+    <div class="menu-bg"></div>
+    <header class="menu-head"><span class="ball lg"></span><h1>Poké<b>Bank</b> <span>Home</span></h1></header>
+    <nav class="menu-list">
+      <button class="menu-item" data-screen="boxes"><span class="mi-ic boxes-ic"></span><span class="mi-t">Pokémon</span><span class="mi-s" id="menu-count"></span></button>
+      <button class="menu-item" data-screen="dex"><span class="mi-ic dex-ic"></span><span class="mi-t">Pokédex</span><span class="mi-s" id="menu-dex"></span></button>
+      <button class="menu-item" data-screen="transfer"><span class="mi-ic transfer-ic"></span><span class="mi-t">Transfer</span><span class="mi-s">Game ⇄ Bank</span></button>
+      <button class="menu-item" data-screen="stats"><span class="mi-ic stats-ic"></span><span class="mi-t">Statistics</span><span class="mi-s" id="menu-stats"></span></button>
+      <button class="menu-item" data-screen="create"><span class="mi-ic create-ic"></span><span class="mi-t">Create</span><span class="mi-s">PKHeX maker</span></button>
+    </nav>
+    <footer class="menu-foot"><span id="menu-status">Connecting…</span></footer>
+  </section>
+
+  <!-- BOXES -->
+  <section class="screen" id="scr-boxes" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title"><span class="ball"></span>Pokémon</div>
+      <div class="seg" id="box-view-seg"><button data-view="box" class="on">Box</button><button data-view="list">List</button><button data-view="all">All</button></div>
+    </header>
+    <div class="searchbar">
+      <input id="box-search" type="search" placeholder="Search" autocomplete="off">
+      <button class="pillbtn" id="filter-btn">Filter &amp; sort</button>
+    </div>
+
+    <div class="view" id="view-box">
+      <aside class="lside lside-boxes" id="lside-boxes" aria-label="Boxes"><h4>Boxes</h4><div class="lsearch"><input id="lbox-search" type="search" placeholder="Search" autocomplete="off"><button class="pillbtn" id="lfilter-btn" title="Filter &amp; sort">⚙</button></div><div id="lbox-list"></div><div class="lacts"><button data-proxy="#add-box">＋ Add</button><button data-proxy="#box-opts">✎ Box</button><button data-proxy="#sel-toggle">☑ Select</button><button data-proxy="#import-btn">⇪ Import</button></div></aside>
+      <div class="boxcard" id="boxcard">
+        <div class="boxhead"><button id="prev" aria-label="Previous box">◀</button><button class="boxname" id="boxname" title="Box options">Box 1</button><button id="next" aria-label="Next box">▶</button></div>
+        <div class="grid" id="grid"></div>
+        <div class="boxfoot"><button id="box-jump" title="Jump to a box">▦ Boxes</button><span id="boxcount"></span></div>
+      </div>
+      <div class="box-actions">
+        <button id="add-box">＋ Add box</button>
+        <button id="box-opts">✎ Box</button>
+        <button id="sel-toggle">☑ Select</button>
+        <button id="import-btn">⇪ Import</button>
+      </div>
+      <aside class="lside lside-prev" id="lside-prev" aria-label="Selected Pokémon"><div id="lprev"></div></aside>
+      <input type="file" id="import-file" accept=".pk1,.pk2,.pk3,.pk4,.pk5,.pk6,.pk7,.pk8,.pk9,.pb7,.pb8,.pa8,.pa9,.ck3,.xk3,.bk4,.rk4,.ek1,.ek2,.ek3,.ek4,.ek5,.ek6,.ek7,.ek8,.ek9" multiple hidden>
+    </div>
+    <div class="view" id="view-list" hidden><div class="tablewrap"><table class="ptable" id="ptable"></table></div></div>
+    <div class="view" id="view-all" hidden><div class="allboxes" id="allboxes"></div></div>
+    <div class="selbar" id="selbar" hidden>
+      <span id="sel-count">0 selected</span>
+      <button id="sel-place">Move…</button>
+      <button id="sel-tobox">To box</button>
+      <button id="sel-release" class="danger">Release</button>
+      <button id="sel-done">Done</button>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section class="screen" id="scr-stats" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title">Statistics</div>
+      <span></span>
+    </header>
+    <div class="view"><div id="stats-body" class="stats"></div></div>
+  </section>
+
+  <!-- TRANSFER -->
+  <section class="screen" id="scr-transfer" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title">Transfer</div>
+      <button class="txtbtn" id="tr-refresh">↻</button>
+    </header>
+    <div class="tr-wrap">
+      <div class="tr-side">
+        <select id="tr-save" class="side-title"></select>
+        <div class="boxhead sm"><button id="sv-prev">◀</button><div id="sv-boxname">—</div><button id="sv-next">▶</button></div>
+        <div class="grid sm" id="sv-grid"></div>
+      </div>
+      <div class="tr-mid">
+        <button id="to-bank" title="Move to Bank">▶</button>
+        <button id="to-game" title="Move to game">◀</button>
+      </div>
+      <div class="tr-side">
+        <div class="side-title static">PokéBank</div>
+        <div class="boxhead sm"><button id="bk-prev">◀</button><div id="bk-boxname">—</div><button id="bk-next">▶</button></div>
+        <div class="grid sm" id="bk-grid"></div>
+      </div>
+    </div>
+    <div class="tr-hint" id="tr-hint">Tap a Pokémon on either side, then use the arrow to move it into the box shown on the other side.</div>
+  </section>
+
+  <!-- DEX -->
+  <section class="screen" id="scr-dex" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title">Pokédex</div>
+      <div class="seg" id="dex-seg"><button data-dex="all" class="on">All</button><button data-dex="owned">Owned</button><button data-dex="shiny">Shiny</button></div>
+    </header>
+    <div class="searchbar"><input id="dex-search" type="search" placeholder="Name or No." autocomplete="off"><label class="chk small"><input type="checkbox" id="dex-shiny"> ✨ Shiny</label></div>
+    <div class="dex-pick"><select id="dex-list" aria-label="Pokédex"></select><button class="pillbtn" id="dex-completion">Completion by game</button></div>
+    <div class="dex-stats" id="dex-stats"></div>
+    <div class="dex-progress"><i id="dex-bar"></i></div>
+    <div class="dexgrid" id="dexgrid"></div>
+  </section>
+
+  <!-- CREATE -->
+  <section class="screen" id="scr-create" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title">Create Pokémon</div>
+      <span></span>
+    </header>
+    <form id="create" class="card form">
+      <label>Species <input name="species" list="specieslist" value="Bulbasaur" required></label>
+      <datalist id="specieslist"></datalist>
+      <div class="row"><label>Level <input name="level" type="number" min="1" max="100" value="5"></label>
+      <label>Game <select name="version">
+        <option value="SL">Scarlet</option><option value="VL">Violet</option><option value="ZA">Legends Z-A</option>
+        <option value="PLA">Legends Arceus</option><option value="BD">Brilliant Diamond</option><option value="SW">Sword</option>
+        <option value="US">Ultra Sun</option><option value="X">X</option><option value="B">Black</option><option value="E">Emerald</option>
+      </select></label></div>
+      <div class="row"><label>Nature <select name="nature" id="natures"><option value="">Random</option></select></label>
+      <label class="chk"><input type="checkbox" name="shiny"> Shiny ✨</label></div>
+      <label>Nickname <input name="nickname" maxlength="12" placeholder="(optional)"></label>
+      <label>Moves <input name="moves" placeholder="comma separated, optional"></label>
+      <button type="submit" class="primary">Create &amp; send to Bank</button>
+      <div id="createmsg"></div>
+    </form>
+  </section>
+</div>
+
+<!-- SUMMARY (slides in) -->
+<div class="sheet-backdrop" id="sheet-bg" hidden></div>
+<aside class="sheet" id="sheet" aria-hidden="true" hidden>
+  <div class="sheet-handle"></div>
+  <button class="sheet-close" id="sheet-close" aria-label="Close">✕</button>
+  <div id="sheet-body"></div>
+</aside>
+<div class="toast" id="toast" hidden></div>
+<script src="app.js?v=1796696635"></script>
+</body></html>

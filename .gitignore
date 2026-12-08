@@ -1,0 +1,26 @@
+# Runtime data (PKVault database, saves, generated .pk files, metadata)
+data/
+*.sav
+*.pk?
+*.pk??
+*.srm
+*.dsv
+
+# Locally cached sprites (fetch with scripts/fetch-sprites.sh)
+web/img/pokemon/
+web/img/ball/
+**/img/pokemon/
+**/*.part
+
+# Backups
+*.bak*
+ui-backup-*/
+
+# Build output / dependencies
+bin/
+obj/
+node_modules/
+
+# OS / editor noise
+.DS_Store
+._*
