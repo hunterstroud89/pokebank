@@ -27,10 +27,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build with devkitpro/devkitarm
+      - name: Build the 3dsx
         run: |
+          # The image is Debian and has no pacman binary (the helper is dkp-pacman).
+          # It already contains the compiler. makerom needs glibc 2.38, which this
+          # image does not have, so the CIA is packed on the runner in the next step.
           docker run --rm -v "$GITHUB_WORKSPACE":/work -w /work devkitpro/devkitarm \
-            sh -c 'pacman -Sy --noconfirm unzip curl && sh 3ds/tools/fetch_cia_tools.sh /usr/local/bin && make -C 3ds'
+            make -C 3ds pokebank.3dsx
+      - name: Pack the CIA
+        run: |
+          sh 3ds/tools/fetch_cia_tools.sh "$RUNNER_TEMP/cia-tools"
+          export PATH="$RUNNER_TEMP/cia-tools:$PATH"
+          sh 3ds/tools/make_cia.sh
+          test -s 3ds/pokebank.cia
       - name: Collect binaries
         run: |
           mkdir -p dist

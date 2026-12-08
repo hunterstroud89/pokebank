@@ -58,9 +58,7 @@ $(BUILD)/%.o: source/%.c | $(BUILD)
 cia: $(TARGET).cia
 
 $(TARGET).cia: $(TARGET).elf $(TARGET).smdh assets/banner.png assets/banner.wav pokebank.rsf | $(BUILD)
-	bannertool makebanner -i assets/banner.png -a assets/banner.wav -o $(BUILD)/banner.bnr
-	makerom -f cia -o $@ -elf $(TARGET).elf -rsf pokebank.rsf -icon $(TARGET).smdh \
-		-banner $(BUILD)/banner.bnr -exefslogo -target t
+	sh tools/make_cia.sh
 
 clean:
 	@rm -rf $(BUILD) $(TARGET).3dsx $(TARGET).smdh $(TARGET).elf $(TARGET).cia $(TARGET).map
