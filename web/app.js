@@ -66,6 +66,7 @@ function show(id) {
   if (id === 'boxes') renderBoxes();
   if (id === 'create') initCreate();
   if (id === 'stats') renderStats();
+  if (id === '3ds') renderDs();
   window.scrollTo(0, 0);
   history.replaceState(null, '', '#' + id);
 }
@@ -1103,3 +1104,90 @@ function fitBoxGrid() {
   document.addEventListener('DOMContentLoaded', run);
   run();
 })();
+
+/* ---------- 3DS install QR ---------- */
+const DS_KEY = 'pokebank.3dsLan';
+const DS_RELEASE = 'https://github.com/hunterstroud89/pokebank/releases/latest/download/PokeBank.cia';
+
+function dsPrivateOrigin() {
+  if (location.protocol !== 'http:') return '';
+  const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(location.hostname);
+  if (!m) return '';
+  const a = +m[1], b = +m[2];
+  const priv = a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+  return priv ? location.origin : '';
+}
+
+function dsCiaUrl(raw) {
+  let s = (raw || '').trim();
+  if (!s) return { url: '', https: false, bad: false };
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) s = 'http://' + s;
+  let u;
+  try { u = new URL(s); } catch (e) { return { url: '', https: false, bad: true }; }
+  const pathOk = u.pathname === '/' || u.pathname === '';
+  if ((u.protocol !== 'http:' && u.protocol !== 'https:') || u.username || u.password || !pathOk || u.search || u.hash || !u.hostname) {
+    return { url: '', https: false, bad: true };
+  }
+  return { url: u.origin + '/3ds/PokeBank.cia', https: u.protocol === 'https:', bad: false };
+}
+
+function dsDraw(el, text) {
+  el.replaceChildren();
+  if (!text || typeof QRCode !== 'function') { el.hidden = true; return; }
+  el.hidden = false;
+  new QRCode(el, {
+    text: text,
+    width: 196,
+    height: 196,
+    colorDark: '#0c5f58',
+    colorLight: '#ffffff',
+    correctLevel: QRCode.CorrectLevel.M,
+    useSVG: true
+  });
+}
+
+let dsProbeSeq = 0;
+function renderDs() {
+  const input = $('#ds-lan');
+  if (!input) return;
+  if (!renderDs.bound) {
+    renderDs.bound = true;
+    const saved = localStorage.getItem(DS_KEY);
+    if (saved !== null) input.value = saved;
+    else {
+      input.value = dsPrivateOrigin();
+      if (input.value) localStorage.setItem(DS_KEY, input.value);
+    }
+    input.addEventListener('input', () => {
+      localStorage.setItem(DS_KEY, input.value.trim());
+      renderDs();
+    });
+    const gh = $('#ds-url-gh');
+    gh.href = DS_RELEASE;
+    gh.textContent = DS_RELEASE;
+    dsDraw($('#ds-qr-gh'), DS_RELEASE);
+  }
+  const parsed = dsCiaUrl(input.value);
+  $('#ds-https').hidden = !parsed.https;
+  const urlEl = $('#ds-url-lan');
+  const note = $('#ds-lan-note');
+  if (!parsed.url) {
+    dsDraw($('#ds-qr-lan'), '');
+    urlEl.textContent = parsed.bad ? 'Use a host and an optional port, with no path.' : '';
+    note.textContent = parsed.bad ? '' : 'Enter the address of this server on your LAN.';
+    return;
+  }
+  dsDraw($('#ds-qr-lan'), parsed.url);
+  urlEl.textContent = parsed.url;
+  const seq = ++dsProbeSeq;
+  note.textContent = 'Checking whether this server has the CIA…';
+  fetch(parsed.url, { method: 'HEAD', cache: 'no-store' }).then(r => {
+    if (seq !== dsProbeSeq) return;
+    const type = (r.headers.get('content-type') || '').toLowerCase();
+    if (r.ok && !type.includes('text/html')) note.textContent = 'This server has the CIA. FBI can download it from the code above.';
+    else note.textContent = 'This server does not have PokeBank.cia yet. Run scripts/fetch-3ds-cia.sh, or scan the GitHub code below.';
+  }).catch(() => {
+    if (seq !== dsProbeSeq) return;
+    note.textContent = 'This browser could not check that address. The 3DS can still scan the code when the address is the LAN UI.';
+  });
+}

@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16b3a6">
 <title>PokéBank Home</title>
-<link rel="stylesheet" href="style.css?v=1796703997"></head>
+<link rel="stylesheet" href="style.css?v=1796705200"></head>
 <body>
 <div id="app">
   <!-- MENU -->
@@ -16,6 +16,7 @@
       <button class="menu-item" data-screen="transfer"><span class="mi-ic transfer-ic"></span><span class="mi-t">Transfer</span><span class="mi-s">Game ⇄ Bank</span></button>
       <button class="menu-item" data-screen="stats"><span class="mi-ic stats-ic"></span><span class="mi-t">Statistics</span><span class="mi-s" id="menu-stats"></span></button>
       <button class="menu-item" data-screen="create"><span class="mi-ic create-ic"></span><span class="mi-t">Create</span><span class="mi-s">PKHeX maker</span></button>
+      <button class="menu-item" data-screen="3ds"><span class="mi-ic ds-ic"></span><span class="mi-t">3DS app</span><span class="mi-s">Install with FBI</span></button>
     </nav>
     <footer class="menu-foot"><span id="menu-status">Connecting…</span></footer>
   </section>
@@ -135,6 +136,40 @@
       <div id="createmsg"></div>
     </form>
   </section>
+
+  <!-- 3DS -->
+  <section class="screen" id="scr-3ds" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title">3DS app</div>
+      <span></span>
+    </header>
+    <div class="ds-wrap">
+      <div class="ds-card">
+        <h2>Install with FBI</h2>
+        <ol>
+          <li>Open FBI on the 3DS.</li>
+          <li>Choose Remote Install, then Scan QR Code.</li>
+          <li>Scan the code below. FBI downloads the CIA over plain HTTP and installs it.</li>
+        </ol>
+      </div>
+      <div class="ds-card">
+        <label for="ds-lan">Server LAN address</label>
+        <input id="ds-lan" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://host:8090">
+        <p class="ds-note">The address the 3DS can reach on your home network. If you opened this page through an HTTPS login proxy, that address is wrong for the console. This field is saved in this browser.</p>
+        <p class="ds-warn" id="ds-https" hidden>Old FBI builds often fail on HTTPS. Use the plain HTTP address of the UI on your LAN.</p>
+        <div class="ds-qr" id="ds-qr-lan" hidden></div>
+        <p class="ds-url" id="ds-url-lan"></p>
+        <p class="ds-note" id="ds-lan-note" aria-live="polite"></p>
+      </div>
+      <div class="ds-card">
+        <h2>GitHub release</h2>
+        <p class="ds-note">A fallback when the CIA is not on this server yet. The link is HTTPS, so older FBI builds may refuse it. A phone can open it, or you can copy the file onto the SD card.</p>
+        <div class="ds-qr" id="ds-qr-gh"></div>
+        <p class="ds-url"><a id="ds-url-gh" href=""></a></p>
+      </div>
+    </div>
+  </section>
 </div>
 
 <!-- SUMMARY (slides in) -->
@@ -145,5 +180,6 @@
   <div id="sheet-body"></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
-<script src="app.js?v=1796703997"></script>
+<script src="vendor/qrcode.js?v=1796705200"></script>
+<script src="app.js?v=1796705200"></script>
 </body></html>
