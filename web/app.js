@@ -405,6 +405,9 @@ async function updateBox(box, changes) {
   await api('api/vault/storage/main/box', J('PUT', body));
   await commit();
 }
+const boxDeleteNote = (count, boxCount) => count
+  ? `Move the ${count} Pokémon out of this box first.`
+  : boxCount < 2 ? 'You need at least one box.' : 'This box is empty and can be deleted.';
 function boxOptions() {
   const hb = homeBoxes(), box = hb[boxIdx];
   if (!box) return;
@@ -416,7 +419,7 @@ function boxOptions() {
     <div class="walls">${Object.entries(WALLS).map(([k, [n, bg]]) => `<button data-wall="${k}" class="${k === cur ? 'on' : ''}" style="background:${bg}" title="${n}"><span>${n}</span></button>`).join('')}</div>
     <div class="row2"><button id="bo-left" ${boxIdx === 0 ? 'disabled' : ''}>◀ Move left</button><button id="bo-right" ${boxIdx === hb.length - 1 ? 'disabled' : ''}>Move right ▶</button></div>
     <div class="row2"><button id="bo-save" class="primary">Save</button><button id="bo-del" class="danger" ${count || hb.length < 2 ? 'disabled' : ''}>Delete box</button></div>
-    <p class="muted">${count ? `Delete is off: ${count} Pokémon in this box.` : hb.length < 2 ? 'You need at least one box.' : 'This box is empty and can be deleted.'}</p>`);
+    <p class="muted${count ? ' warn' : ''}" id="bo-del-note">${esc(boxDeleteNote(count, hb.length))}</p>`);
   let wall = cur;
   $$('#sheet-body .walls button').forEach(b => b.onclick = () => { wall = b.dataset.wall; $$('#sheet-body .walls button').forEach(x => x.classList.toggle('on', x === b)); $('#boxcard').style.background = WALLS[wall][1]; });
   $('#bo-save').onclick = async () => {
@@ -433,8 +436,29 @@ function boxOptions() {
     catch (e) { toast('Move failed: ' + e.message, 5000); }
   };
   $('#bo-left').onclick = () => move(-1); $('#bo-right').onclick = () => move(1);
+  // #9: never delete a box that still holds Pokémon. Ask the server how many are in it right now,
+  // so a stale sheet (or another client adding Pokémon meanwhile) can't lose anything.
+  // Returns null when it is safe to delete, otherwise the message explaining why not.
+  const boxDeleteBlock = async () => {
+    try {
+      const [pv, bx] = await Promise.all([api('api/vault/storage/main/pkm-version'), api('api/vault/storage/box')]);
+      pkms = pv; boxes = bx;
+    } catch (e) { return 'Could not check this box, so it was not deleted.'; }
+    const c = inBox(pkms, box.id).length, n = homeBoxes().length;
+    return c > 0 || n < 2 ? boxDeleteNote(c, n) : null;
+  };
+  const showBlocked = msg => {
+    $('#bo-del').disabled = true;
+    const note = $('#bo-del-note');
+    if (note) { note.textContent = msg; note.classList.add('warn'); }
+    toast(msg, 4000);
+  };
   $('#bo-del').onclick = async () => {
+    const blocked = await boxDeleteBlock();
+    if (blocked) return showBlocked(blocked);
     if (!confirm(`Delete ${box.name}? It is empty.`)) return;
+    const blocked2 = await boxDeleteBlock(); // check again after the confirm dialog
+    if (blocked2) return showBlocked(blocked2);
     try { await api(`api/vault/storage/main/box/${encodeURIComponent(box.id)}`, { method: 'DELETE' }); await commit(); delete meta.boxes[box.id]; await saveMeta().catch(() => {}); boxIdx = Math.max(0, boxIdx - 1); closeSheet(); await load(); toast('Box deleted'); }
     catch (e) { toast('Delete failed: ' + e.message, 5000); }
   };
