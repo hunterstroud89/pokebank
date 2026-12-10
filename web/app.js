@@ -440,7 +440,6 @@ function renderBoxes() {
   const box = hb[boxIdx];
   if (box && !$('#scr-boxes').hidden && boxView === 'box') PREF.set('lastBox', String(box.id));
   if (bnEditing !== (box && String(box.id))) { bnEditing = null; bnShowInput(false); $('#boxname .bn-name').textContent = box ? box.name : 'No boxes'; }
-  bnSetCount(box ? inBox(pkms, box.id).length : null);
   $('#boxcard').style.background = wallOf(box);
   if (!patchGrid(box)) $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode, focusId: boxFocusId() });
   const cnt = box ? inBox(pkms, box.id).length : 0;
@@ -872,11 +871,6 @@ $('#add-box').onclick = addBox;
 let bnEditing = null, bnPress = null, bnLongFired = false;
 function bnShowInput(on) {
   $('#boxname').hidden = on; $('#boxname-edit').hidden = !on; $('#box-more').hidden = on; $('#bn-list').hidden = on; $('.bnwrap').classList.toggle('editing', on);
-}
-/* Box count on the right of the name pill, like HOME's "Bank 1      4" */
-function bnSetCount(n) {
-  const t = n == null ? '' : String(n);
-  $('#bn-count').textContent = t;
 }
 function bnStart() {
   const box = homeBoxes()[boxIdx]; if (!box || bnEditing) return;
