@@ -640,3 +640,38 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
 .selmenu button.danger{background:#fde2df;color:#c0392b}
 .selmenu button:disabled{opacity:.45}
 @media (max-width:380px){.selpill button{padding:0 8px;font-size:12px}}
+
+/* ---- Transfer: one slim row on top; the recent list and details are popovers ---- */
+.tr-top{gap:0;padding-top:6px}
+.tr-barwrap{position:relative}
+.tr-bar{display:flex;align-items:center;gap:6px;height:46px}
+.tr-chip{flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;gap:8px;border:0;border-radius:16px;padding:0 10px;background:#fff;box-shadow:inset 0 0 0 2px #1ab5a6;color:var(--ink);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.tr-chip.warn{box-shadow:inset 0 0 0 2px #f5a300;background:#fff7d6}
+.tr-chiptxt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tr-chiptxt b{color:var(--teal3)}
+.tr-chip .car{font-style:normal;font-size:11px;color:var(--teal2)}
+.tr-ib{flex:0 0 auto;width:44px;height:100%;border:0;border-radius:16px;background:#fff;box-shadow:inset 0 0 0 2px #1ab5a6;font-size:19px;line-height:1;color:var(--teal3);cursor:pointer;padding:0}
+.tr-ib:disabled{opacity:.4}
+#tr-open{background:linear-gradient(180deg,#25cabb,#11a093);box-shadow:0 3px 0 #0a6b63}
+.tr-pop{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:33;background:#fff;border-radius:16px;box-shadow:0 12px 32px #083f3a45;padding:10px}
+.tr-pop[hidden]{display:none}
+.tr-pop .tr-detect{box-shadow:none;padding:0 0 4px;background:none}.tr-pop .tr-detect.empty{background:none;text-align:left}
+.tr-pop .tr-src{background:#f3f9f8;margin-top:6px}
+.tr-pop .tr-explain{margin:8px 2px 0}
+#tr-recent-list{flex-direction:column;overflow:visible;margin-top:6px}
+#tr-recent-list .rchip{width:100%}
+.rchip .rc-b{flex:1 1 auto;flex-direction:row;align-items:center;gap:8px;padding:6px 10px}
+.rchip .rc-t{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+/* game tiles (real box art, or the generated fallback) */
+.gtile{--gh:28px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;height:var(--gh);min-width:calc(var(--gh) * .72);vertical-align:middle}
+.gtile img{height:100%;width:auto;max-width:calc(var(--gh) * 1.5);object-fit:contain;border-radius:3px;box-shadow:0 1px 3px #0a3f3a55;image-rendering:auto}
+.gtile .gen{height:100%;aspect-ratio:.78;display:flex;align-items:center;justify-content:center;border-radius:4px;color:#fff;font-weight:800;font-size:calc(var(--gh) * .34);letter-spacing:-.02em;box-shadow:0 1px 3px #0a3f3a55,inset 0 -3px 0 #0003;text-shadow:0 1px 1px #0005}
+.gtile-slot{display:inline-flex;flex:0 0 auto}
+/* header mode switch */
+#scr-transfer .bar .seg{flex:0 0 auto}
+#scr-transfer .bar .seg button:disabled{opacity:.45}
+#scr-transfer .bar .seg button.on[data-mode="transfer"]{background:#ffc247;color:#3b2f00}
+@media (max-width:480px){.tr-top{padding:6px 6px 0}}
+@media (min-width:900px){.tr-bar{height:48px}}
+
+.srctag .gtile{vertical-align:-3px;margin-right:2px}
+.sum-sub .gtile,.pkc-ball .gtile{margin-right:4px}
