@@ -43,3 +43,4 @@ web/gameicons/
 
 # animated sprites cache (server only; fetched from Pokémon Showdown)
 web/sprites-ani/
+web/sprites-home/

@@ -697,21 +697,17 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
 #view-box .boxhead{position:relative}
 #view-box .boxhead .bnwrap{background:#fff;border-radius:30px;box-shadow:0 2px 0 #0002;align-items:stretch;padding:0}
 #view-box .boxhead .bnwrap .boxname{background:transparent;box-shadow:none;display:flex;align-items:center;text-align:left;
-  padding:8px 76px 8px 6px;border-radius:0 30px 30px 0}
+  padding:8px 46px 8px 6px;border-radius:0 30px 30px 0}
 #view-box .boxhead .bnwrap .boxname .bn-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* count: pinned to the right of the pill, just left of ⋯ (same spot while renaming) */
-#view-box .boxhead .bnwrap .bn-count{position:absolute;right:42px;top:50%;transform:translateY(-50%);min-width:2ch;text-align:right;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none}
-#view-box .boxhead .bnwrap.editing .bn-count{right:14px}
 #view-box .boxhead .bn-list{flex:0 0 auto;align-self:center;width:32px;height:32px;margin:0 0 0 4px;border:0;border-radius:50%;background:#e3f6f3;color:#0f7f75;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:none}
 #view-box .boxhead .bn-list svg{fill:currentColor;display:block}
 #view-box .boxhead .bn-list:hover,#view-box .boxhead .bn-list:focus-visible,#view-box .boxhead .bn-list.on{background:#cdeee9}
 #view-box .boxhead .bn-list[hidden]{display:none}
 #view-box .boxhead .bnwrap .bn-edit{border-radius:30px;padding-left:14px;padding-right:48px;text-align:left;background:#fff;box-shadow:inset 0 0 0 2px var(--sel)}
 @media (max-width:480px){
- #view-box .boxhead .bnwrap .boxname{padding:6px 66px 6px 4px;font-size:15px}
+ #view-box .boxhead .bnwrap .boxname{padding:6px 42px 6px 4px;font-size:15px}
  #view-box .boxhead .bn-list{width:28px;height:28px;margin-left:3px}
- #view-box .boxhead .bnwrap .bn-count{right:38px}
- #view-box .boxhead .bnwrap.editing .bn-count{right:12px}
 }
 /* picker popover: hangs under the name pill, same width as the pill, overlays the grid (no layout shift) */
 .bpick{position:absolute;z-index:32;top:calc(100% + 6px);background:#eefaf7;border-radius:18px;box-shadow:0 12px 32px #083f3a45,inset 0 0 0 1px #cfe9e5;padding:8px;display:flex;flex-direction:column;gap:6px}
@@ -936,7 +932,7 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
    a typical model fills about 80% of its frame, small ones stay proportionally small, big ones are shrunk to fit. Same rule everywhere,
    so a Pokémon looks the same in the box grid, the All view, Transfer, the side card and the pop-up. No transforms or animations on the image. */
 img.ani{image-rendering:auto!important;object-fit:contain;flex:none;pointer-events:none;
-  --s:min(calc(100cqmin / 80), calc(94cqmin / max(var(--nw, 96), var(--nh, 96))));
+  --s:min(calc(100cqmin / 80), calc(94cqmin / max(var(--nw, 96), var(--nh, 96))), 1.4px);
   width:calc(var(--nw, 96) * var(--s))!important;height:calc(var(--nh, 96) * var(--s))!important;max-width:none!important;max-height:none!important}
 #grid .slot,.mini .g div,.drag-ghost,.ptable td.c-spr,.ptable tbody td:first-child,.sum-hero2 .sum-spr,.pkc-art{container-type:size}
 #grid .slot img.ani,.mini .g img.ani,.drag-ghost img.ani{position:static!important;left:auto!important;top:auto!important;width:calc(var(--nw, 96) * var(--s))!important;height:calc(var(--nh, 96) * var(--s))!important}
@@ -992,8 +988,56 @@ img.ani{image-rendering:auto!important;object-fit:contain;flex:none;pointer-even
  .hm-prof-menu{width:min(280px,calc(100vw - 20px))}
 }
 .hm-feat-stage{--ani-k:1}
-.hm-feat-art img.ani{--s:min(calc(100cqmin / 80), calc(94cqmin / max(var(--nw, 96), var(--nh, 96))))}
+.hm-feat-art img.ani{--s:min(calc(100cqmin / 80), calc(94cqmin / max(var(--nw, 96), var(--nh, 96))), 1.4px)}
 @media (max-width:640px){
  #scr-menu{padding-top:64px}
  .menu-head{margin-top:0}
 }
+
+/* ---- Round 6: still 3D HOME renders in every grid/list (smooth, never pixelated); animated model only in the big views, at about native size ---- */
+img.hr{image-rendering:auto!important;object-fit:contain;object-position:center;pointer-events:none;-webkit-user-drag:none;
+  position:static!important;left:auto!important;top:auto!important;transform:none!important;max-width:none!important;max-height:none!important;flex:none}
+#grid .slot img.hr{width:100%!important;height:100%!important}
+.slot img.hr{width:100%;height:100%}
+.mini .g img.hr{width:100%!important;height:100%!important}
+.drag-ghost img.hr{width:100%!important;height:100%!important}
+.ptable td img.hr{width:44px!important;height:44px!important}
+.ptable.compact td.c-spr img.hr{width:44px!important;height:44px!important}
+.hm-rb-grid img.hr{width:100%;height:100%}
+.sum-hero2 .sum-spr img.hr{width:100%!important;height:100%!important}
+.pkc-art img.hr{width:100%!important;height:100%!important;align-self:center}
+.hm-feat-art img.hr{width:100%;height:100%}
+.sum-spr img.hr{position:static!important}
+
+/* ---- Round 6: three tiles (Settings lives in the profile menu); phone shows the featured Pokémon and recent box first ---- */
+.hm-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (min-width:900px){.hm-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}.hm-tile{min-height:132px}}
+@media (max-width:640px){
+ .hm-wrap{display:flex;flex-direction:column;margin:0}
+ .menu-head{order:0}.hm-tip{order:1}.hm-feature{order:2;margin-top:6px}.hm-tiles{order:3;margin-top:12px}
+ .hm-tip:not([hidden])+.hm-tiles{margin-top:12px}
+ .hm-feature{gap:10px}
+ .hm-feat-btn{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;text-align:left;gap:0 12px;padding:10px 14px;display:grid;grid-template-columns:116px 1fr;grid-template-rows:auto auto auto 1fr}
+ .hm-feat-lbl{grid-column:2;grid-row:1;align-self:end}
+ .hm-feat-stage{grid-column:1;grid-row:1/5;width:116px;height:106px}
+ .hm-feat-name{grid-column:2;grid-row:2;margin-top:2px;font-size:20px}
+ .hm-feat-sub{grid-column:2;grid-row:3}
+ .hm-feat-types{grid-column:2;grid-row:4;align-self:start}
+ .hm-recent{padding:10px 12px}
+ .hm-rb-grid{padding:6px}
+ .hm-rb-all{margin-top:4px}
+ .hm-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ .hm-tile{min-height:0;padding:10px 8px;border-radius:20px;align-items:center;text-align:center;gap:4px}
+ .hm-tile p,.hm-tile .hm-cnt{display:none}
+ .hm-tile h2{font-size:14px;margin:0}
+ .hm-tile .hm-ic{width:38px;height:38px}
+}
+@media (max-width:640px){
+ .hm-feature{display:contents}
+ .hm-feat{order:2;margin-top:6px}.hm-tiles{order:3}.hm-recent{order:4;margin-top:12px}.menu-foot{order:5}
+}
+
+/* Settings > Sprite style (3D / Pixel) */
+.set-row .set-seg{display:flex;flex-direction:row;gap:0;flex:none;background:#e3f6f3;border-radius:20px;padding:3px}
+.set-row .set-seg button{border:0;background:transparent;color:var(--teal3);padding:6px 14px;border-radius:17px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.set-row .set-seg button.on{background:#fff;color:var(--teal2);box-shadow:0 1px 3px #0b6e6633}
