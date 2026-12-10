@@ -101,7 +101,7 @@ function renderHome() {
   set('#hm-name', name);
   set('#hm-sub', `PokéBank trainer · ${pkms.length || ns ? 'PKVault connected' : 'connecting…'}`);
   set('#hm-n-pk', hp.length); set('#hm-n-box', hb.length); set('#hm-n-shiny', sh); set('#hm-n-save', ns + nh);
-  set('#menu-count', `${hb.length} box${hb.length === 1 ? '' : 'es'} · ${hp.length} Pokémon`);
+  $('#menu-count').innerHTML = `<i>${hb.length} box${hb.length === 1 ? '' : 'es'}</i><i>${hp.length} Pokémon</i>`;
   set('#hm-c-save', ns + nh ? `${ns + nh} save${ns + nh === 1 ? '' : 's'} found` : 'No saves yet');
   set('#hm-c-list', `${hp.length} Pokémon`);
   // one tip per visit: the next one each time the home screen is shown; ✕ hides it until the next visit
@@ -169,7 +169,6 @@ async function load() {
     if (!trSave || !(saves[trSave] || hackSaves[trSave])) trSave = Object.keys(saves)[0] || Object.keys(hackSaves)[0] || null;
     const shinies = pkms.filter(p => p.isShiny).length;
     $('#menu-status').textContent = `PKVault connected · ${pkms.length} in Bank · ${Object.keys(saves).length} save(s)`;
-    $('#menu-count').textContent = `${pkms.length} stored`;
     $('#menu-stats').textContent = `${shinies} shiny`;
     renderHome();
   } catch (e) { $('#menu-status').textContent = /Session expired/.test(e.message) ? e.message : 'PKVault unreachable (' + String(e.message).slice(0, 60) + ')'; console.error(e); }
@@ -276,24 +275,38 @@ function pkView(p) {
     game: h ? p.hackGame : originName(p), moves: moves.slice(0, 4), notes, blocked: p.blocked || '', tag,
   };
 }
+/* moves as type pills (PP when the Pokémon's file could be read); hack Pokémon only have names */
+function pkMovesHtml(p) {
+  if (p.hack) return pkView(p).moves.map(m => `<div class="mvp sm${m ? '' : ' none'}"><b>${esc(m || '—')}</b></div>`).join('');
+  const mv = (p.moves || []).map((id, i) => [id, i]).filter(x => x[0]);
+  return mv.length ? mv.map(([id, i]) => mvPill(p, id, i, false)).join('') : '<div class="mvp sm none"><b>No moves</b></div>';
+}
 function pkCardHtml(p) {
   const v = pkView(p);
   const ballName = BALLS[v.ball] || '';
-  return `<div class="pkc">
-    <div class="pkc-head"><div class="pkc-art"><img src="${sprite(p)}" alt=""></div>
+  const t0 = v.types[0] ?? 0, c0 = TYPE_COLORS[t0] || '#6aa', c1 = TYPE_COLORS[v.types[1] ?? t0] || c0;
+  const st = p.hack ? null : p.stats, hex = st && st.length === 6 && st.every(n => typeof n === 'number');
+  const ef = p.hack ? null : natEffect(p.nature);
+  const full = !p.hack && !p.saveId;
+  return `<div class="pkc" style="--ty:${c0};--ty2:${c1}">
+    <div class="pkc-hero">
+      ${full ? `<button class="pkc-full" data-full="1" title="Open the full card" aria-label="Open the full card">⤢</button>` : ''}
+      <div class="pkc-stage"><span class="pkc-spot"></span><span class="pkc-art">${heroImg(p)}</span></div>
       <div class="pkc-id">
-        <div class="pkc-name">${esc(v.name)}${v.shiny ? '<span class="pkc-shiny">★ Shiny</span>' : ''}</div>
-        <div class="pkc-sp">No. ${String(v.no).padStart(4, '0')} · ${esc(v.species)} · Lv. ${v.level} ${genderSym(v.gender)}</div>
+        <div class="pkc-name">${esc(v.name)}${v.shiny ? '<span class="pkc-shiny" title="Shiny">★</span>' : ''}</div>
+        <div class="pkc-sp">No. ${String(v.no).padStart(4, '0')} · Lv. ${v.level} ${genderSym(v.gender)}</div>
         <div class="pkc-types">${v.types.map(typeChip).join('')}</div>
         <div class="pkc-ball">${BALL_SPR[v.ball] ? ballImg({ ball: v.ball }) : ''}${esc(ballName)}${ballName && v.game ? ' · ' : ''}${v.game ? gameTile(v.game, 14) + ' ' : ''}${esc(v.game)}</div>
       </div></div>
-    <div class="pkc-cols">
-      <dl class="pkc-dl"><dt>Nature</dt><dd>${esc(v.nature)}</dd><dt>Ability</dt><dd>${esc(v.ability)}</dd><dt>Item</dt><dd>${esc(v.item)}</dd><dt>OT / ID</dt><dd>${esc(v.ot || '—')} / ${v.tid ?? '—'}</dd></dl>
-      <div class="pkc-moves"><div class="pkc-ml">Moves</div>${v.moves.map(m => `<div class="pkc-mv${m ? '' : ' none'}">${esc(m || '—')}</div>`).join('')}</div>
+    <div class="pkc-body">
+      ${hex ? `<div class="pkc-hex">${hexNat(st, p, true)}<div class="pkc-nat">${ef ? `<span class="np" style="--nc:${STAT_HUE[ef.up]}">${esc(v.nature)}</span> <span class="up">▲ ${STAT_FULL[ef.up]}</span> <span class="dn">▼ ${STAT_FULL[ef.down]}</span>` : `<span class="np" style="--nc:#1cc0b1">${esc(v.nature)}</span>`}</div></div>`
+        : `<div class="pkc-nat"><span class="np" style="--nc:#1cc0b1">${esc(v.nature)}</span></div>`}
+      <div class="pkc-mvs" data-pid="${esc(p.id)}">${pkMovesHtml(p)}</div>
+      <div class="pkc-facts"><span><small>Ability</small><b>${esc(v.ability)}</b></span><span><small>Item</small><b>${esc(v.item)}</b></span></div>
+      ${v.tag ? `<div class="pkc-tag"><span class="srctag">${gameTile(v.tag.game, 16)} ${esc(v.tag.game)}</span> <span>${srcVerb(v.tag)}${srcWhen(v.tag) ? ' ' + esc(srcWhen(v.tag)) : ''}</span></div>` : ''}
+      ${v.blocked ? `<div class="pkc-note warn"><b>Can't be copied</b>${esc(v.blocked)}</div>` : ''}
+      ${v.notes.length ? `<div class="pkc-note"><b>Conversion notes</b>${v.notes.map(esc).join('<br>')}</div>` : ''}
     </div>
-    ${v.tag ? `<div class="pkc-tag"><span class="srctag">${gameTile(v.tag.game, 16)} ${esc(v.tag.game)}</span> <span>${srcVerb(v.tag)}${srcWhen(v.tag) ? ' ' + esc(srcWhen(v.tag)) : ''}</span></div>` : ''}
-    ${v.blocked ? `<div class="pkc-note warn"><b>Can't be copied</b>${esc(v.blocked)}</div>` : ''}
-    ${v.notes.length ? `<div class="pkc-note"><b>Conversion notes</b>${v.notes.map(esc).join('<br>')}</div>` : ''}
   </div>`;
 }
 /* Fill a panel host (desktop side panel, or the phone sheet) with the card + action buttons. Re-rendering the same
@@ -301,14 +314,18 @@ function pkCardHtml(p) {
 function pkPanel(host, p, o = {}) {
   if (!host) return;
   const acts = p ? (o.actions || []) : [];
-  host._acts = acts;
+  host._acts = acts; host._p = p || null; host._o = o;
   const html = p
     ? pkCardHtml(p) + (acts.length ? `<div class="pkc-acts">${acts.map(a => `<button class="${esc(a.cls || '')}" data-act="${esc(a.id)}">${esc(a.label)}</button>`).join('')}</div>` : '')
     : `<div class="pkc-empty">${o.empty || 'Pick a Pokémon to see it here.'}</div>`;
   if (host._html !== html) { host.innerHTML = html; host._html = html; }
+  if (p && !p.hack && pkFileUrl(p) && !ppCache.has(ppKey(p))) loadPP(p).then(() => { if (host._p === p) pkPanel(host, p, host._o); });
   if (!host._bound) {
     host._bound = true;
-    host.addEventListener('click', e => { const b = e.target.closest('[data-act]'); const a = b && (host._acts || []).find(x => x.id === b.dataset.act); if (a) a.fn(b); });
+    host.addEventListener('click', e => {
+      if (e.target.closest('[data-full]') && host._p) { openSummary(host._p); return; }
+      const b = e.target.closest('[data-act]'); const a = b && (host._acts || []).find(x => x.id === b.dataset.act); if (a) a.fn(b);
+    });
   }
 }
 /* the same card in the bottom sheet (phones): opened by long-press or the ⓘ on a slot */
@@ -982,7 +999,7 @@ function renderLandPanels() {
 }
 function renderLandPreview() {
   const p = lprevId && pkms.find(x => x.id === lprevId);
-  pkPanel($('#lprev'), p, { actions: p ? [{ id: 'sum', label: 'Summary', fn: () => openSummary(p) }] : [],
+  pkPanel($('#lprev'), p, { actions: p ? [{ id: 'sum', label: 'Open full card', fn: () => openSummary(p) }] : [],
     empty: 'Click a Pokémon to see it here.<br><small>Long-press or drag to move it.</small>' });
 }
 panelMQ.addEventListener && panelMQ.addEventListener('change', () => renderBoxes());
@@ -1219,7 +1236,63 @@ async function makeLegal(p) {
    Desktop: wide centred card over a scrim, two columns. Phone: full-height sheet, one column with jump chips.
    It only fills #sheet; the Box page behind it is never redrawn. */
 let MOVEDATA = null; // id -> [type, category(0 phys,1 spec,2 status), power, accuracy], from movedata.json (public game data)
-fetch(DIR + 'movedata.json').then(r => r.ok ? r.json() : null).then(j => { MOVEDATA = j; if (sumCur) { const el = $('#sum-moves'); if (el) el.innerHTML = sumMovesHtml(sumCur); } }).catch(() => {});
+fetch(DIR + 'movedata.json').then(r => r.ok ? r.json() : null).then(j => { MOVEDATA = j; sumRefreshMoves(); }).catch(() => {});
+/* Move PP: current PP and PP Ups are read from the Pokémon's own file (bytes from the existing export endpoint, so no server
+   change is needed); the base PP of each move comes from movepp.json (PKHeX's tables per generation). Layout per file size:
+   [moves, PP, PP Ups] offsets for PK6/PK7 (232), PB7 (260), PK8/PB8/PK9 (328), PA8 (360). Anything else shows no PP. */
+let MOVEPP = null;
+fetch(DIR + 'movepp.json').then(r => r.ok ? r.json() : null).then(j => { MOVEPP = j; sumRefreshMoves(); }).catch(() => {});
+const PP_LAYOUT = { 232: [0x5A, 0x62, 0x66], 260: [0x5A, 0x62, 0x66], 328: [0x72, 0x7A, 0x7E], 360: [0x54, 0x5C, 0x86] };
+const ppCache = new Map(); // key -> { raw|null, p: Promise }
+const ppKey = p => p.id + '|' + (p.dynamicChecksum || '');
+function pkFileUrl(p) {
+  if (!p || p.hack) return null;
+  if (p.saveId) { const sv = saves[p.saveId] || saves[String(p.saveId)]; return sv && sv.path ? `${DIR}api/maker/export-save?save=${encodeURIComponent(sv.path)}&box=${p.boxId}&slot=${p.boxSlot}` : null; }
+  return p.filepath && /\.(pk\w*|pb\d|pa\d)$/i.test(base(p.filepath)) ? `${DIR}api/maker/export?path=${encodeURIComponent(p.filepath)}` : null;
+}
+function ppParse(buf, p) {
+  const u8 = new Uint8Array(buf), L = PP_LAYOUT[u8.length]; if (!L) return null;
+  const dv = new DataView(u8.buffer), moves = [], cur = [], ups = [];
+  for (let i = 0; i < 4; i++) { moves.push(dv.getUint16(L[0] + 2 * i, true)); cur.push(u8[L[1] + i]); ups.push(u8[L[2] + i]); }
+  const want = (p.moves || []).slice(0, 4); // the file must agree with what PKVault shows, else show nothing
+  return want.length === 4 && moves.every((m, i) => m === (want[i] || 0)) ? { moves, cur, ups } : null;
+}
+function loadPP(p) {
+  const url = pkFileUrl(p); if (!url) return Promise.resolve(null);
+  const k = ppKey(p); let e = ppCache.get(k);
+  if (!e) {
+    e = { raw: null, p: null };
+    e.p = fetch(url).then(r => r.ok ? r.arrayBuffer() : null).then(b => { e.raw = b ? ppParse(b, p) : null; return e.raw; }).catch(() => null);
+    ppCache.set(k, e);
+  }
+  return e.p;
+}
+const ppRaw = p => { const e = p && ppCache.get(ppKey(p)); return e && e.raw; };
+function ppText(p, i) { // "25/30", or '' when unknown
+  const r = ppRaw(p), m = r && r.moves[i]; if (!m || !MOVEPP) return '';
+  const b = (MOVEPP[p.context] && MOVEPP[p.context][m]) || MOVEPP.base[m]; if (!b) return '';
+  return `${r.cur[i]}/${b + Math.floor(b / 5) * r.ups[i]}`;
+}
+/* Animated sprites (server-only cache of Pokémon Showdown's animated GIFs, html/sprites-ani/): used where a Pokémon is shown big.
+   Falls back to the normal static sprite when a species/form/shiny has no GIF, and always uses the static one in Calm mode or
+   when the device asks for reduced motion. */
+let ANI = null;
+fetch(DIR + 'sprites-ani/manifest.json').then(r => r.ok ? r.json() : null).then(j => { ANI = j; }).catch(() => {});
+const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('calm');
+function aniUrl(p) {
+  if (!ANI || !p || !p.species || p.isEgg || p.hack || !motionOk()) return '';
+  const k = p.species + (p.form ? 'f' + p.form : '') + (p.isShiny ? 's' : '');
+  return ANI[k] ? `${DIR}sprites-ani/${k}.gif` : '';
+}
+const heroImg = p => { const a = aniUrl(p), st = sprite(p); return a ? `<img class="ani" src="${a}" data-st="${st}" alt="">` : `<img src="${st}" alt="">`; };
+document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani') && i.dataset.st) { i.classList.remove('ani'); i.removeAttribute('style'); i.src = i.dataset.st; fitSpriteImg(i); } }, true);
+document.addEventListener('load', e => { // size a GIF to its box, pixel-crisp
+  const i = e.target; if (!i || i.tagName !== 'IMG' || !i.classList.contains('ani')) return;
+  const b = i.parentElement, bw = b.clientWidth, bh = b.clientHeight, nw = i.naturalWidth, nh = i.naturalHeight;
+  if (!bw || !bh || !nw || !nh) return;
+  const k = Math.min(bw / nw, bh / nh, 5); i.style.width = Math.round(nw * k) + 'px'; i.style.height = Math.round(nh * k) + 'px';
+}, true);
+function sumRefreshMoves() { const el = $('#sum-moves'); if (el && sumCur) el.innerHTML = sumMovesHtml(sumCur); $$('.pkc-mvs[data-pid]').forEach(h => { const q = pkms.find(x => x.id === h.dataset.pid); if (q) h.innerHTML = pkMovesHtml(q); }); }
 let sumCur = null;
 const NAT_STATS = [1, 2, 5, 3, 4]; // nature order Atk, Def, Spe, SpA, SpD -> index in [HP, Atk, Def, SpA, SpD, Spe]
 const natEffect = n => { n = +n; const inc = NAT_STATS[Math.floor(n / 5) % 5], dec = NAT_STATS[n % 5]; return inc === dec ? null : { up: inc, down: dec }; };
@@ -1240,7 +1313,7 @@ function characteristic(p) { // highest IV decides it; a tie needs the encryptio
   else return null;
   return CHARS[s][mx % 5];
 }
-function hexNat(stats, p) {
+function hexNat(stats, p, mini) {
   const cx = 130, cy = 118, R = 70, ef = natEffect(p.nature), col = ef ? STAT_HUE[ef.up] : '#1cc0b1';
   const max = Math.max(...stats, 20) * 1.18;
   const pt = (i, r) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
@@ -1251,18 +1324,19 @@ function hexNat(stats, p) {
   s += `<polygon points="${pts.map(q => q.map(n => n.toFixed(1)).join(',')).join(' ')}" fill="${col}" fill-opacity=".42" stroke="${col}" stroke-width="3" stroke-linejoin="round"/>`;
   s += pts.map((q, i) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ef && i === ef.up ? 5 : 3.5}" fill="${ef && i === ef.up ? '#d6453d' : ef && i === ef.down ? '#3b7de0' : col}" stroke="#fff" stroke-width="1.5"/>`).join('');
   s += STAT.map((n, i) => { const [x, y] = pt(i, R + 24), c = ef && i === ef.up ? '#d6453d' : ef && i === ef.down ? '#3b7de0' : '#4d6b6f';
-    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" fill="${c}" font-weight="700"><tspan x="${x.toFixed(1)}" dy="-3" font-size="11">${n}${ef && i === ef.up ? ' ▲' : ef && i === ef.down ? ' ▼' : ''}</tspan><tspan x="${x.toFixed(1)}" dy="15" font-size="15" font-weight="800">${stats[i] ?? ''}</tspan></text>`; }).join('');
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" fill="${c}" font-weight="700"><tspan x="${x.toFixed(1)}" dy="-3" font-size="${mini ? 13 : 11}">${n}${ef && i === ef.up ? ' ▲' : ef && i === ef.down ? ' ▼' : ''}</tspan><tspan x="${x.toFixed(1)}" dy="${mini ? 17 : 15}" font-size="${mini ? 18 : 15}" font-weight="800">${stats[i] ?? ''}</tspan></text>`; }).join('');
   return `<svg class="hexn" viewBox="0 0 260 236" role="img" aria-label="Stats">${s}</svg>`;
 }
 const CAT_NAME = ['Physical', 'Special', 'Status'];
+function mvPill(p, id, i, big) {
+  const d = MOVEDATA && MOVEDATA[id], t = d ? d[0] : null, pp = ppText(p, i);
+  const tip = (d ? `${nm('types', t)} · ${CAT_NAME[d[1]] || ''}${d[2] ? ' · Power ' + d[2] : ''}${d[3] ? ' · Acc ' + d[3] : ''}` : '') + (pp ? ` · PP ${pp}` : '');
+  const right = pp ? `PP ${pp}` : d && d[2] ? d[2] : d && CAT_NAME[d[1]] === 'Status' ? 'Status' : '';
+  return `<div class="mvp${big ? '' : ' sm'}" ${t != null ? `style="--mc:${TYPE_COLORS[t] || '#888'}"` : ''} title="${esc(tip)}"><i>${t != null && TYPE_FILES[t] ? `<img src="${TYPE_ICON}${TYPE_FILES[t]}.svg" alt="">` : ''}</i><b>${esc(nm('moves', id))}</b>${right ? `<small>${right}</small>` : ''}</div>`;
+}
 function sumMovesHtml(p) {
-  const mv = (p.moves || []).filter(x => x);
-  if (!mv.length) return '<p class="muted">No moves</p>';
-  return mv.map(id => {
-    const d = MOVEDATA && MOVEDATA[id], t = d ? d[0] : null;
-    const tip = d ? `${nm('types', t)} · ${CAT_NAME[d[1]] || ''}${d[2] ? ' · Power ' + d[2] : ''}${d[3] ? ' · Acc ' + d[3] : ''}` : '';
-    return `<div class="mvp" ${t != null ? `style="--mc:${TYPE_COLORS[t] || '#888'}"` : ''} title="${esc(tip)}"><i>${t != null && TYPE_FILES[t] ? `<img src="${TYPE_ICON}${TYPE_FILES[t]}.svg" alt="">` : ''}</i><b>${esc(nm('moves', id))}</b>${d && d[2] ? `<small>${d[2]}</small>` : d ? `<small>${CAT_NAME[d[1]] === 'Status' ? 'Status' : ''}</small>` : ''}</div>`;
-  }).join('');
+  const mv = (p.moves || []).map((id, i) => [id, i]).filter(x => x[0]);
+  return mv.length ? mv.map(([id, i]) => mvPill(p, id, i, true)).join('') : '<p class="muted">No moves</p>';
 }
 function sumSiblings(p) {
   if (p.saveId || p.boxId == null) return [];
@@ -1296,9 +1370,8 @@ function openSummary(p) {
   openSheet(`
    <div class="sum-in" style="--ty:${c0};--ty2:${c1}">
    <header class="sum-hero2">
-    <div class="sh-pat" aria-hidden="true"></div>
     ${sib.length > 1 ? `<button class="sum-nav prev" id="sum-prev" aria-label="Previous Pokémon in this box" title="Previous (←)">‹</button><button class="sum-nav next" id="sum-next" aria-label="Next Pokémon in this box" title="Next (→)">›</button>` : ''}
-    <div class="sum-stage"><span class="sum-spot"></span><span class="sum-spr"><img src="${sprite(p)}" alt=""></span>${p.isShiny ? '<span class="spk-wrap" aria-hidden="true">' + Array.from({ length: 9 }, (_, i) => `<i class="spk" style="--a:${i * 40}deg;--dl:${(i % 5) * 0.18}s">✦</i>`).join('') + '</span>' : ''}</div>
+    <div class="sum-stage"><span class="sum-spot"></span><span class="sum-spr">${heroImg(p)}</span>${p.isShiny && motionOk() ? '<i class="spk1" aria-hidden="true">✦</i>' : ''}</div>
     <div class="sh-main">
      <div class="sum-name">${esc(spName(p))} ${p.isShiny ? '<span class="star" title="Shiny">★</span>' : ''} ${p.isAlpha ? '<span class="badge">Alpha</span>' : ''}${p.canGigantamax ? '<span class="badge gx">G-Max</span>' : ''}</div>
      <div class="sum-sub">No. ${String(p.species).padStart(4, '0')} · Lv. ${p.level} ${genderSym(p.gender)}</div>
@@ -1358,6 +1431,7 @@ function openSummary(p) {
   const go = d => { if (sib.length > 1) openSummary(sib[(si + d + sib.length) % sib.length]); };
   if ($('#sum-prev')) { $('#sum-prev').onclick = () => go(-1); $('#sum-next').onclick = () => go(1); }
   loadLegality(p);
+  loadPP(p).then(() => { if (sumCur === p) sumRefreshMoves(); });
   const mbox = body.querySelector('#markings');
   if (mbox && mbox.dataset.edit === '1') {
     const colored = (+p.generation || 0) >= 7;
@@ -2259,6 +2333,7 @@ function spriteFitVars(b) {
   return { '--spr-w': pct(k), '--spr-h': pct(k), '--spr-x': pct(0.5 - cx * k), '--spr-y': pct(0.5 - cy * k) };
 }
 function fitSpriteImg(img) {
+  if (img.classList.contains('ani')) return;
   const url = img.currentSrc || img.src;
   if (!url) return;
   img.dataset.sprUrl = url;
