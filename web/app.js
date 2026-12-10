@@ -1229,7 +1229,7 @@ async function openHackSave(f, bytes) {
     isNicknamed: !!m.nickname && m.nickname.toLowerCase() !== nm('species', m.species).slice(0, 10).toLowerCase(),
     blocked: m.blocked, hack: m, hackGame: sv.game }));
   hackSaves[id] = { id, hack: 'unbound', gameLabel: sv.game, tagName: 'Unbound', trainerName: sv.trainer.name, file: f.name,
-    boxes: sv.boxes.map(b => ({ id: String(b.id), name: b.name, slotCount: b.slotCount })), list, flagCount: sv.mons.filter(m => m.flags.length).length };
+    boxes: sv.boxes.map(b => ({ id: String(b.id), name: b.name, slotCount: b.slotCount })).sort((a, b) => (Number(a.id) === -1 ? -1 : 0) - (Number(b.id) === -1 ? -1 : 0)), list, flagCount: sv.mons.filter(m => m.flags.length).length };
   return { id, count: list.length, blocked: list.filter(p => p.blocked).length };
 }
 async function importSaves(files) {
@@ -1369,7 +1369,7 @@ const srcVerb = t => t.mode === 'transfer' ? 'Transferred' : 'Copied';
 
 /* ---------- transfer ---------- */
 function saveBoxes(list) {
-  const ids = [...new Set(list.map(p => p.boxId))].sort((a, b) => (a < 0) - (b < 0) || a - b);
+  const ids = [...new Set(list.map(p => p.boxId))].sort((a, b) => (a === -1 ? -1 : 0) - (b === -1 ? -1 : 0) || (a < 0) - (b < 0) || a - b);
   return ids.map(id => ({ id: String(id), name: id === -1 ? 'Party' : id < 0 ? 'Special ' + id : 'Box ' + (id + 1), slotCount: id === -1 ? 6 : 30 }));
 }
 function srcGameName() { return trGame === OTHER_GAME ? trGameOther.trim() : trGame; }
