@@ -9,7 +9,7 @@ const TYPE_ICON = 'img/type/';
 const BALLS = ['None','Master Ball','Ultra Ball','Great Ball','Poké Ball','Safari Ball','Net Ball','Dive Ball','Nest Ball','Repeat Ball','Timer Ball','Luxury Ball','Premier Ball','Dusk Ball','Heal Ball','Quick Ball','Cherish Ball','Fast Ball','Level Ball','Lure Ball','Heavy Ball','Love Ball','Friend Ball','Moon Ball','Sport Ball','Dream Ball','Beast Ball','Strange Ball','Poké Ball (Hisui)','Great Ball (Hisui)','Ultra Ball (Hisui)','Feather Ball','Wing Ball','Jet Ball','Heavy Ball (Hisui)','Leaden Ball','Gigaton Ball','Origin Ball'];
 const BALL_SPR = {1:'master-ball',2:'ultra-ball',3:'great-ball',4:'poke-ball',5:'safari-ball',6:'net-ball',7:'dive-ball',8:'nest-ball',9:'repeat-ball',10:'timer-ball',11:'luxury-ball',12:'premier-ball',13:'dusk-ball',14:'heal-ball',15:'quick-ball',16:'cherish-ball',17:'fast-ball',18:'level-ball',19:'lure-ball',20:'heavy-ball',21:'love-ball',22:'friend-ball',23:'moon-ball',24:'sport-ball',25:'dream-ball',26:'beast-ball',27:'lastrange-ball',28:'lapoke-ball',29:'lagreat-ball',30:'laultra-ball',31:'lafeather-ball',32:'lawing-ball',33:'lajet-ball',34:'laheavy-ball',35:'laleaden-ball',36:'lagigaton-ball',37:'laorigin-ball'};
 // PKHeX GameVersion ids
-const GAMES = {1:'Sapphire',2:'Ruby',3:'Emerald',4:'FireRed',5:'LeafGreen',7:'HeartGold',8:'SoulSilver',10:'Diamond',11:'Pearl',12:'Platinum',15:'Colosseum/XD',20:'White',21:'Black',22:'White 2',23:'Black 2',24:'X',25:'Y',26:'Alpha Sapphire',27:'Omega Ruby',30:'Sun',31:'Moon',32:'Ultra Sun',33:'Ultra Moon',34:'Pokémon GO',35:'Red (VC)',36:'Green (VC)',37:'Blue (VC)',38:'Yellow (VC)',39:'Gold (VC)',40:'Silver (VC)',41:'Crystal (VC)',42:"Let's Go Pikachu",43:"Let's Go Eevee",44:'Sword',45:'Shield',47:'Legends: Arceus',48:'Brilliant Diamond',49:'Shining Pearl',50:'Scarlet',51:'Violet',52:'Legends: Z-A'};
+const GAMES = {1:'Sapphire',2:'Ruby',3:'Emerald',4:'FireRed',5:'LeafGreen',7:'HeartGold',8:'SoulSilver',10:'Diamond',11:'Pearl',12:'Platinum',15:'Colosseum/XD',20:'White',21:'Black',22:'White 2',23:'Black 2',24:'X',25:'Y',26:'Alpha Sapphire',27:'Omega Ruby',30:'Sun',31:'Moon',32:'Ultra Sun',33:'Ultra Moon',34:'Pokémon GO',35:'Red (VC)',36:'Green (VC)',37:'Blue (VC)',38:'Yellow (VC)',39:'Gold (VC)',40:'Silver (VC)',41:'Crystal (VC)',42:"Let's Go Pikachu",43:"Let's Go Eevee",44:'Sword',45:'Shield',47:'Legends: Arceus',48:'Brilliant Diamond',49:'Shining Pearl',50:'Scarlet',51:'Violet',52:'Legends: Z-A',53:'Champions'};
 const ORIGIN = v => v >= 24 && v <= 27 ? ['⬠', 'Kalos (Gen 6)'] : v >= 30 && v <= 33 ? ['☘', 'Alola (Gen 7)'] : v === 34 ? ['GO', 'Pokémon GO'] : v >= 35 && v <= 41 ? ['GB', 'Game Boy (Virtual Console)'] : v === 42 || v === 43 ? ['LG', "Let's Go"] : v === 44 || v === 45 ? ['⦿', 'Galar'] : v === 47 ? ['◆', 'Hisui'] : v === 48 || v === 49 ? ['◇', 'Sinnoh (BDSP)'] : v === 50 || v === 51 ? ['◎', 'Paldea'] : v === 52 ? ['Z', 'Lumiose (Z-A)'] : null;
 const TYPE_COLORS = ['#A8A77A','#C22E28','#A98FF3','#A33EA1','#E2BF65','#B6A136','#A6B91A','#735797','#B7B7CE','#EE8130','#6390F0','#7AC74C','#F7D02C','#F95587','#96D9D6','#6F35FC','#705746','#D685AD','#60A1B8'];
 const STAT = ['HP','Atk','Def','SpA','SpD','Spe'];
@@ -1145,79 +1145,155 @@ async function makeLegal(p) {
   } catch (e) { toast('Could not make it legal: ' + e.message, 6000); }
   finally { const b = $('#sum-fix'); if (b) { b.disabled = false; b.textContent = 'Make legal'; } }
 }
+/* ---------- summary card (HOME-style) ----------
+   One card, no tabs: type-themed header with a big sprite on a spotlight, a compact legality strip, then sections
+   (stats hexagon coloured by nature, moves coloured by type, info, trainer memo, games it can travel to, markings, ribbons).
+   Desktop: wide centred card over a scrim, two columns. Phone: full-height sheet, one column with jump chips.
+   It only fills #sheet; the Box page behind it is never redrawn. */
+let MOVEDATA = null; // id -> [type, category(0 phys,1 spec,2 status), power, accuracy], from movedata.json (public game data)
+fetch(DIR + 'movedata.json').then(r => r.ok ? r.json() : null).then(j => { MOVEDATA = j; if (sumCur) { const el = $('#sum-moves'); if (el) el.innerHTML = sumMovesHtml(sumCur); } }).catch(() => {});
+let sumCur = null;
+const NAT_STATS = [1, 2, 5, 3, 4]; // nature order Atk, Def, Spe, SpA, SpD -> index in [HP, Atk, Def, SpA, SpD, Spe]
+const natEffect = n => { n = +n; const inc = NAT_STATS[Math.floor(n / 5) % 5], dec = NAT_STATS[n % 5]; return inc === dec ? null : { up: inc, down: dec }; };
+const STAT_HUE = ['#e5484d', '#f08a24', '#e8b92a', '#3b9be8', '#4cbf6a', '#e0569f']; // HP Atk Def SpA SpD Spe
+const STAT_FULL = ['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed'];
+const CHARS = [['Loves to eat', 'Takes plenty of siestas', 'Nods off a lot', 'Scatters things often', 'Likes to relax'],
+  ['Proud of its power', 'Likes to thrash about', 'A little quick tempered', 'Likes to fight', 'Quick tempered'],
+  ['Sturdy body', 'Capable of taking hits', 'Highly persistent', 'Good endurance', 'Good perseverance'],
+  ['Highly curious', 'Mischievous', 'Thoroughly cunning', 'Often lost in thought', 'Very finicky'],
+  ['Strong willed', 'Somewhat vain', 'Strongly defiant', 'Hates to lose', 'Somewhat stubborn'],
+  ['Likes to run', 'Alert to sounds', 'Impetuous and silly', 'Somewhat of a clown', 'Quick to flee']];
+function characteristic(p) { // highest IV decides it; a tie needs the encryption constant, which only equals the PID up to Gen 5
+  const iv = p.iVs || []; if (iv.length < 6) return null;
+  const mx = Math.max(...iv), ties = [0, 1, 2, 5, 3, 4].filter(i => iv[i] === mx); // game order HP Atk Def Spe SpA SpD
+  let s;
+  if (ties.length === 1) s = ties[0];
+  else if ((+p.generation || 9) <= 5 && p.pid != null) { const order = [0, 1, 2, 5, 3, 4]; for (let k = 0; k < 6; k++) { const i = order[((p.pid >>> 0) % 6 + k) % 6]; if (iv[i] === mx) { s = i; break; } } }
+  else return null;
+  return CHARS[s][mx % 5];
+}
+function hexNat(stats, p) {
+  const cx = 130, cy = 118, R = 70, ef = natEffect(p.nature), col = ef ? STAT_HUE[ef.up] : '#1cc0b1';
+  const max = Math.max(...stats, 20) * 1.18;
+  const pt = (i, r) => { const a = -Math.PI / 2 + i * Math.PI / 3; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+  const ring = f => [0, 1, 2, 3, 4, 5].map(i => pt(i, R * f).map(n => n.toFixed(1)).join(',')).join(' ');
+  let s = [.33, .66].map(f => `<polygon points="${ring(f)}" fill="none" stroke="#c4e3de"/>`).join('') + `<polygon points="${ring(1)}" fill="#ffffffaa" stroke="#b3d9d3"/>`;
+  s += [0, 1, 2, 3, 4, 5].map(i => { const [x, y] = pt(i, R); return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#d3ebe7"/>`; }).join('');
+  const pts = stats.map((v, i) => pt(i, R * Math.min(1, (v || 0) / max)));
+  s += `<polygon points="${pts.map(q => q.map(n => n.toFixed(1)).join(',')).join(' ')}" fill="${col}" fill-opacity=".42" stroke="${col}" stroke-width="3" stroke-linejoin="round"/>`;
+  s += pts.map((q, i) => `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="${ef && i === ef.up ? 5 : 3.5}" fill="${ef && i === ef.up ? '#d6453d' : ef && i === ef.down ? '#3b7de0' : col}" stroke="#fff" stroke-width="1.5"/>`).join('');
+  s += STAT.map((n, i) => { const [x, y] = pt(i, R + 24), c = ef && i === ef.up ? '#d6453d' : ef && i === ef.down ? '#3b7de0' : '#4d6b6f';
+    return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" fill="${c}" font-weight="700"><tspan x="${x.toFixed(1)}" dy="-3" font-size="11">${n}${ef && i === ef.up ? ' ▲' : ef && i === ef.down ? ' ▼' : ''}</tspan><tspan x="${x.toFixed(1)}" dy="15" font-size="15" font-weight="800">${stats[i] ?? ''}</tspan></text>`; }).join('');
+  return `<svg class="hexn" viewBox="0 0 260 236" role="img" aria-label="Stats">${s}</svg>`;
+}
+const CAT_NAME = ['Physical', 'Special', 'Status'];
+function sumMovesHtml(p) {
+  const mv = (p.moves || []).filter(x => x);
+  if (!mv.length) return '<p class="muted">No moves</p>';
+  return mv.map(id => {
+    const d = MOVEDATA && MOVEDATA[id], t = d ? d[0] : null;
+    const tip = d ? `${nm('types', t)} · ${CAT_NAME[d[1]] || ''}${d[2] ? ' · Power ' + d[2] : ''}${d[3] ? ' · Acc ' + d[3] : ''}` : '';
+    return `<div class="mvp" ${t != null ? `style="--mc:${TYPE_COLORS[t] || '#888'}"` : ''} title="${esc(tip)}"><i>${t != null && TYPE_FILES[t] ? `<img src="${TYPE_ICON}${TYPE_FILES[t]}.svg" alt="">` : ''}</i><b>${esc(nm('moves', id))}</b>${d && d[2] ? `<small>${d[2]}</small>` : d ? `<small>${CAT_NAME[d[1]] === 'Status' ? 'Status' : ''}</small>` : ''}</div>`;
+  }).join('');
+}
+function sumSiblings(p) {
+  if (p.saveId || p.boxId == null) return [];
+  return pkms.filter(x => !x.saveId && String(x.boxId) === String(p.boxId)).sort((a, b) => a.boxSlot - b.boxSlot);
+}
+function sumDate(s) { const d = s && new Date(s + (/T/.test(s) ? '' : 'T12:00:00')); return d && !isNaN(d) ? d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : (s || ''); }
 function openSummary(p) {
   if (!p) return;
+  sumCur = p;
   const file = base(p.filepath), m = makerInfo[file];
   const types = ptypes(p);
   const stats = p.stats || [], ivs = p.iVs || [], evs = p.eVs || [];
-  const maxStat = Math.max(...stats, 1);
   const ball = BALLS[p.ball] || ('Ball #' + p.ball);
   const ballImg = BALL_SPR[p.ball] ? `<img src="${ITEM_SPR}${BALL_SPR[p.ball]}.png" alt="" class="ballimg"> ` : '';
-  const moves = (p.moves || []).filter(x => x);
   const ribbons = Object.entries(p.ribbons || {}).filter(([, v]) => v).map(([k]) => k);
   const marks = ribbons.filter(r => /Mark/.test(r)), rib = ribbons.filter(r => !/Mark/.test(r));
   const origin = ORIGIN(+p.version);
   const ivTotal = ivs.reduce((a, b) => a + (b || 0), 0), evTotal = evs.reduce((a, b) => a + (b || 0), 0);
-  const ivBest = ivs.length ? Math.max(...ivs) : 0;
-  const bestStats = STAT.filter((s, i) => ivs[i] === ivBest).join(', ');
+  const ivBest = ivs.length ? Math.max(...ivs) : 0, bestStats = STAT.filter((s, i) => ivs[i] === ivBest).join(', ');
   const canRelease = !p.saveId && (p.isExternal ? !!m : p.canDelete !== false);
+  const ef = natEffect(p.nature), natName = nm('natures', p.nature);
+  const t0 = types[0] ?? 0, c0 = TYPE_COLORS[t0] || '#6aa', c1 = TYPE_COLORS[types[1] ?? t0] || c0;
+  const sib = sumSiblings(p), si = sib.findIndex(x => x.id === p.id);
+  const chr = characteristic(p);
+  const loc = p.originMetLocation || (m && m.metLocation) || '', mdate = p.originMetDate || (m && m.metDate) || '';
+  const memo = loc || mdate
+    ? `${p.fatefulEncounter ? 'Had a fateful encounter in' : 'Met in'} <b>${esc(loc || 'an unknown place')}</b>${mdate ? ` on ${esc(sumDate(mdate))}` : ''}${p.originMetLevel ? ` at Lv. ${p.originMetLevel}` : ''}.`
+    : 'The place where it was first met is unknown.';
+  const trav = [...new Set((p.compatibleWithVersions || []).filter(v => GAMES[v] && v !== 34))].map(v => ({ v, n: GAMES[v] }));
+  const src = srcTagOf(p);
   openSheet(`
-   <div class="sum-hero"><span class="sum-spr"><img src="${sprite(p)}" alt=""></span>
-    <div><div class="sum-name">${esc(spName(p))} ${p.isShiny ? '<span class="star">★</span>' : ''} ${p.isAlpha ? '<span class="badge">Alpha</span>' : ''}${p.canGigantamax ? '<span class="badge gx">G-Max</span>' : ''}</div>
-     <div class="sum-sub">No. ${String(p.species).padStart(4, '0')} ${esc(nm('species', p.species))} · Lv. ${p.level} ${genderSym(p.gender)}</div>
-     <div>${types.map(typeChip).join('')}</div>
-     <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${originTile(p, 22)}${esc(originName(p))} ${origin && +p.version !== 34 ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
-     ${srcTagOf(p) ? `<div style="margin-top:6px"><span class="srctag" title="Source game">${gameTile(srcTagOf(p).game, 16)} ${esc(srcTagOf(p).game)}</span> <span class="sum-sub">${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}</span></div>` : ''}
-     <div id="sum-legal" data-id="${esc(p.id)}" style="margin-top:6px">${legalHtml(p)}</div>
-    </div></div>
-   <div class="tabs"><button data-tab="info">Info</button><button data-tab="stats">Stats</button><button data-tab="judge">Judge</button><button data-tab="moves">Moves</button><button data-tab="ribbons">Ribbons</button></div>
-   <div data-pane="info"><dl>
-     <dt>Nature</dt><dd>${esc(nm('natures', p.nature))}</dd>
-     <dt>Ability</dt><dd>${esc(nm('abilities', p.ability))}${p.isAbilityHidden ? ' (Hidden)' : ''}</dd>
-     <dt>Held item</dt><dd>${p.heldItem ? esc(nm('items', p.heldItem)) : 'None'}</dd>
-     <dt>OT / ID</dt><dd>${esc(p.originTrainerName)} / ${p.tid ?? ''}</dd>
-     ${srcTagOf(p) ? `<dt>Source game</dt><dd>${esc(srcTagOf(p).game)} · ${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}${srcTagOf(p).from ? ' from ' + esc(srcTagOf(p).from) : ''}</dd>` : ''}
-     ${srcTagOf(p) && (srcTagOf(p).notes || []).length ? `<dt>Conversion notes</dt><dd>${srcTagOf(p).notes.map(esc).join('<br>')}</dd>` : ''}
-     <dt>Origin game</dt><dd>${originTile(p, 26)}${esc(originName(p))} ${srcTagOf(p) && srcTagOf(p).hack ? `<span class="muted" title="PKHeX stores it as ${esc(gameName(p.version))}, which is what keeps it convertible">(ROM hack)</span>` : `(Gen ${p.generation})`}</dd>
-     <dt>Origin mark</dt><dd>${origin ? (+p.version === 34 ? `${gameTile('Pokémon GO', 22)} ${esc(origin[1])}` : `<span class="origin">${esc(origin[0])}</span> ${esc(origin[1])}`) : 'None'}</dd>
-     <dt>Met</dt><dd>${esc(p.originMetLocation || (m && m.metLocation) || '—')}${p.originMetLevel ? ' at Lv. ' + p.originMetLevel : ''}</dd>
-     <dt>Met date</dt><dd>${esc(p.originMetDate || (m && m.metDate) || '—')}</dd>
-     <dt>Tera type</dt><dd>${p.teraType ? esc(nm('types', p.teraType - 1)) : '—'}</dd>
-     <dt>Friendship</dt><dd>${p.friendship ?? '—'}</dd>
-     <dt>Stored in</dt><dd>${p.saveId ? 'Game save' : p.isExternal ? 'Made / imported file' : 'PokéBank'}${boxOf(p) ? ' · ' + esc(boxOf(p).name) : ''}</dd>
-   </dl></div>
-   <div data-pane="stats" hidden><div class="statwrap"><div>
-     ${STAT.map((s, i) => `<div class="statrow"><b>${s}</b>${stats[i] ?? ''}<i style="width:${Math.round(100 * (stats[i] || 0) / maxStat)}%"></i></div>`).join('')}
-     </div>${hexChart(stats, p.baseStats)}</div>
-     <table class="ivtab"><tr><th></th>${STAT.map(s => `<th>${s}</th>`).join('')}<th>Total</th></tr>
-      <tr><td>Base</td>${STAT.map((s, i) => `<td>${(p.baseStats || [])[i] ?? ''}</td>`).join('')}<td>${(p.baseStats || []).reduce((a, b) => a + b, 0)}</td></tr>
-      <tr><td>IV</td>${STAT.map((s, i) => `<td class="${ivs[i] === 31 ? 'best' : ''}">${ivs[i] ?? ''}</td>`).join('')}<td>${ivTotal}</td></tr>
-      <tr><td>EV</td>${STAT.map((s, i) => `<td>${evs[i] ?? ''}</td>`).join('')}<td>${evTotal}/510</td></tr></table></div>
-   <div data-pane="judge" hidden>
-     <p class="judge-total">${judgeTotal(ivTotal)}</p>
-     <div class="judge">${STAT.map((s, i) => `<div><b>${s}</b><span class="jv j${ivs[i] >= 31 ? 5 : ivs[i] >= 30 ? 4 : ivs[i] >= 21 ? 3 : ivs[i] >= 11 ? 2 : ivs[i] >= 1 ? 1 : 0}">${judgeIv(ivs[i] ?? 0)}</span></div>`).join('')}</div>
-     <p class="muted">Best stat: ${esc(bestStats)}. Judge wording follows Home / Sword &amp; Shield.</p></div>
-   <div data-pane="moves" hidden><div class="moves">${moves.map(x => `<div>${esc(nm('moves', x))}</div>`).join('') || '<div>No moves</div>'}</div></div>
-   <div data-pane="ribbons" hidden>
-     <h4>Marks (${marks.length})</h4><div class="chips">${marks.map(r => `<span class="chip">${esc(prettyRibbon(r))}</span>`).join('') || '<span class="muted">No marks</span>'}</div>
-     <h4>Ribbons (${rib.length})</h4><div class="chips">${rib.map(r => `<span class="chip">${esc(prettyRibbon(r))}</span>`).join('') || '<span class="muted">No ribbons</span>'}</div></div>
-   ${markingsHtml(p)}
+   <div class="sum-in" style="--ty:${c0};--ty2:${c1}">
+   <header class="sum-hero2">
+    <div class="sh-pat" aria-hidden="true"></div>
+    ${sib.length > 1 ? `<button class="sum-nav prev" id="sum-prev" aria-label="Previous Pokémon in this box" title="Previous (←)">‹</button><button class="sum-nav next" id="sum-next" aria-label="Next Pokémon in this box" title="Next (→)">›</button>` : ''}
+    <div class="sum-stage"><span class="sum-spot"></span><span class="sum-spr"><img src="${sprite(p)}" alt=""></span>${p.isShiny ? '<span class="spk-wrap" aria-hidden="true">' + Array.from({ length: 9 }, (_, i) => `<i class="spk" style="--a:${i * 40}deg;--dl:${(i % 5) * 0.18}s">✦</i>`).join('') + '</span>' : ''}</div>
+    <div class="sh-main">
+     <div class="sum-name">${esc(spName(p))} ${p.isShiny ? '<span class="star" title="Shiny">★</span>' : ''} ${p.isAlpha ? '<span class="badge">Alpha</span>' : ''}${p.canGigantamax ? '<span class="badge gx">G-Max</span>' : ''}</div>
+     <div class="sum-sub">No. ${String(p.species).padStart(4, '0')} · Lv. ${p.level} ${genderSym(p.gender)}</div>
+     <div class="sh-row">${types.map(typeChip).join('')}</div>
+     <div class="sh-row"><span class="chipo">${ballImg}${esc(ball)}</span><span class="chipo">${originTile(p, 22)}${esc(originName(p))} ${origin && +p.version !== 34 ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</span></div>
+     ${src ? `<div class="sh-src"><span class="srctag" title="Source game">${gameTile(src.game, 16)} ${esc(src.game)}</span> <span>${srcVerb(src)}${srcWhen(src) ? ' ' + esc(srcWhen(src)) : ''}</span></div>` : ''}
+    </div>
+   </header>
+   <div class="sum-legalbar" id="sum-legal" data-id="${esc(p.id)}">${legalHtml(p)}</div>
+   <nav class="sum-jump" aria-label="Sections"><button data-j="s-stats">Stats</button><button data-j="s-moves">Moves</button><button data-j="s-info">Info</button><button data-j="s-memo">Notes</button>${rib.length || marks.length ? '<button data-j="s-rib">Ribbons</button>' : ''}</nav>
+   <div class="sum-grid">
+    <div class="sc-r">
+     <section id="s-stats"><h4>Stats</h4><div class="sum-card2">
+       <div class="natline"><span class="np" style="--nc:${ef ? STAT_HUE[ef.up] : '#1cc0b1'}">${esc(natName)}</span>${ef ? `<span><b class="up">▲</b> ${STAT_FULL[ef.up]} &nbsp;<b class="dn">▼</b> ${STAT_FULL[ef.down]}</span>` : '<span class="muted">No stat change</span>'}</div>
+       ${hexNat(stats, p)}
+       <details class="sum-iv"><summary>IVs, EVs and judge</summary>
+        <table class="ivtab"><tr><th></th>${STAT.map(s => `<th>${s}</th>`).join('')}<th>Total</th></tr>
+         <tr><td>Base</td>${STAT.map((s, i) => `<td>${(p.baseStats || [])[i] ?? ''}</td>`).join('')}<td>${(p.baseStats || []).reduce((a, b) => a + b, 0)}</td></tr>
+         <tr><td>IV</td>${STAT.map((s, i) => `<td class="${ivs[i] === 31 ? 'best' : ''}">${ivs[i] ?? ''}</td>`).join('')}<td>${ivTotal}</td></tr>
+         <tr><td>EV</td>${STAT.map((s, i) => `<td>${evs[i] ?? ''}</td>`).join('')}<td>${evTotal}/510</td></tr></table>
+        <p class="judge-total">${judgeTotal(ivTotal)}</p>
+        <div class="judge">${STAT.map((s, i) => `<div><b>${s}</b><span class="jv j${ivs[i] >= 31 ? 5 : ivs[i] >= 30 ? 4 : ivs[i] >= 21 ? 3 : ivs[i] >= 11 ? 2 : ivs[i] >= 1 ? 1 : 0}">${judgeIv(ivs[i] ?? 0)}</span></div>`).join('')}</div>
+        <p class="muted">Best stat: ${esc(bestStats)}. Judge wording follows Home / Sword &amp; Shield.</p></details>
+     </div></section>
+     <section id="s-moves"><h4>Moves</h4><div class="mvs" id="sum-moves">${sumMovesHtml(p)}</div></section>
+    </div>
+    <div class="sc-l">
+     <section id="s-info"><h4>Info</h4><dl>
+      <dt>Ability</dt><dd>${esc(nm('abilities', p.ability))}${p.isAbilityHidden ? ' <span class="muted">(Hidden)</span>' : ''}</dd>
+      <dt>Held item</dt><dd>${p.heldItem ? esc(nm('items', p.heldItem)) : 'None'}</dd>
+      <dt>OT / ID</dt><dd>${esc(p.originTrainerName)} / ${p.tid ?? ''}</dd>
+      ${src ? `<dt>Source game</dt><dd>${esc(src.game)} · ${srcVerb(src)}${srcWhen(src) ? ' ' + esc(srcWhen(src)) : ''}${src.from ? ' from ' + esc(src.from) : ''}</dd>` : ''}
+      ${src && (src.notes || []).length ? `<dt>Conversion notes</dt><dd>${src.notes.map(esc).join('<br>')}</dd>` : ''}
+      <dt>Origin game</dt><dd>${originTile(p, 26)}${esc(originName(p))} ${src && src.hack ? `<span class="muted" title="PKHeX stores it as ${esc(gameName(p.version))}, which is what keeps it convertible">(ROM hack)</span>` : `<span class="muted">(Gen ${p.generation})</span>`}</dd>
+      ${origin ? `<dt>Origin mark</dt><dd>${+p.version === 34 ? `${gameTile('Pokémon GO', 22)} ${esc(origin[1])}` : `<span class="origin">${esc(origin[0])}</span> ${esc(origin[1])}`}</dd>` : ''}
+      <dt>Met</dt><dd>${esc(loc || '—')}${p.originMetLevel ? ' at Lv. ' + p.originMetLevel : ''}</dd>
+      <dt>Met date</dt><dd>${esc(mdate || '—')}</dd>
+      ${p.teraType ? `<dt>Tera type</dt><dd>${esc(nm('types', p.teraType - 1))}</dd>` : ''}
+      <dt>Friendship</dt><dd>${p.friendship ?? '—'}</dd>
+      <dt>Stored in</dt><dd>${p.saveId ? 'Game save' : p.isExternal ? 'Made / imported file' : 'PokéBank'}${boxOf(p) ? ' · ' + esc(boxOf(p).name) : ''}</dd>
+     </dl></section>
+     <section id="s-memo"><h4>Trainer memo</h4><div class="memo"><span>Nature: <b>${esc(natName)}</b></span><span>${memo}</span>${chr ? `<span class="chr">Characteristic: ${esc(chr)}</span>` : ''}</div></section>
+     ${trav.length ? `<section id="s-trav"><h4>Games it can travel to</h4><div class="travel">${trav.map(t => `<span title="${esc(t.n)}">${gameTile(t.n, 34)}</span>`).join('')}</div></section>` : ''}
+     ${markingCount(p) ? `<section id="s-mark">${markingsHtml(p)}</section>` : ''}
+     ${rib.length || marks.length ? `<section id="s-rib"><h4>Ribbons &amp; marks</h4><div class="chips">${marks.concat(rib).map(r => `<span class="chip">${esc(prettyRibbon(r))}</span>`).join('')}</div></section>` : ''}
+    </div>
+   </div>
    <div class="sum-actions">
      ${exportLink(p)}
      ${canRelease ? `<button class="danger" id="sum-release">Release</button>` : ''}
-   </div>`);
+   </div></div>`);
+  $('#sheet').classList.add('sum-card');
   const body = $('#sheet-body');
-  const setTab = t => { sumTab = t; body.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); body.querySelectorAll('[data-pane]').forEach(d => d.hidden = d.dataset.pane !== t); };
-  body.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
-  setTab(sumTab);
   if ($('#sum-release')) $('#sum-release').onclick = () => releaseMany([p]);
   if ($('#sum-fix')) $('#sum-fix').onclick = () => makeLegal(p);
+  body.querySelectorAll('.sum-jump button').forEach(b => b.onclick = () => { const t = body.querySelector('#' + b.dataset.j); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); });
+  const go = d => { if (sib.length > 1) openSummary(sib[(si + d + sib.length) % sib.length]); };
+  if ($('#sum-prev')) { $('#sum-prev').onclick = () => go(-1); $('#sum-next').onclick = () => go(1); }
   loadLegality(p);
   const mbox = body.querySelector('#markings');
   if (mbox && mbox.dataset.edit === '1') {
     const colored = (+p.generation || 0) >= 7;
     mbox.querySelectorAll('.mark').forEach(btn => btn.onclick = async () => {
-      const n = markingCount(p);
       const marks = Array.from({ length: 6 }, (_, i) => { const b2 = mbox.querySelector(`.mark[data-i="${i}"]`); return b2 ? +b2.dataset.v : 0; });
       const i = +btn.dataset.i;
       marks[i] = colored ? (marks[i] + 1) % 3 : (marks[i] ? 0 : 1);
@@ -1229,8 +1305,14 @@ function openSummary(p) {
     });
   }
 }
-function openSheet(html) { $('#sheet-body').innerHTML = html; $('#sheet').hidden = false; $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false'); $('#sheet-bg').hidden = false; $('#sheet').scrollTop = 0; }
-function closeSheet() { $('#sheet').hidden = true; $('#sheet').classList.remove('open'); $('#sheet').setAttribute('aria-hidden', 'true'); $('#sheet-bg').hidden = true; }
+document.addEventListener('keydown', e => {
+  const sh = $('#sheet');
+  if (sh.hidden || !sh.classList.contains('sum-card') || e.target.closest('input,textarea,select')) return;
+  if (e.key === 'Escape') { closeSheet(); return; }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && $('#sum-prev')) $(e.key === 'ArrowLeft' ? '#sum-prev' : '#sum-next').click();
+});
+function openSheet(html) { $('#sheet').classList.remove('sum-card'); $('#sheet-body').innerHTML = html; $('#sheet').hidden = false; $('#sheet').classList.add('open'); $('#sheet').setAttribute('aria-hidden', 'false'); $('#sheet-bg').hidden = false; $('#sheet').scrollTop = 0; }
+function closeSheet() { sumCur = null; $('#sheet').hidden = true; $('#sheet').classList.remove('open', 'sum-card'); $('#sheet').setAttribute('aria-hidden', 'true'); $('#sheet-bg').hidden = true; }
 $('#sheet-close').onclick = closeSheet; $('#sheet-bg').onclick = closeSheet;
 
 /* ---------- release ---------- */
