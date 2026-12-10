@@ -150,7 +150,7 @@ function matches(p) {
   if (filt.type !== '' && !ptypes(p).includes(+filt.type)) return false;
   if (filt.shiny === 'y' && !p.isShiny) return false;
   if (filt.shiny === 'n' && p.isShiny) return false;
-  if (filt.game !== '' && String(p.version) !== filt.game) return false;
+  if (filt.game !== '' && originKey(p) !== filt.game) return false;
   if (filt.ball !== '' && String(p.ball) !== filt.ball) return false;
   if (filt.gender !== '' && String(p.gender) !== filt.gender) return false;
   if (filt.gmax && !p.canGigantamax) return false;
@@ -205,7 +205,7 @@ function pkView(p) {
     ability: h ? nm('abilities', h.ability) + (h.hidden ? ' (Hidden)' : '') : nm('abilities', p.ability) + (p.isAbilityHidden ? ' (Hidden)' : ''),
     item: h ? (h.item ? nm('items', h.item) : h.ubItem ? ubName('items', h.ubItem) + ' (Unbound only)' : 'None') : (p.heldItem ? nm('items', p.heldItem) : 'None'),
     ot: h ? h.otName : p.originTrainerName, tid: h ? h.tid : p.tid,
-    game: h ? p.hackGame : gameName(p.version), moves: moves.slice(0, 4), notes, blocked: p.blocked || '', tag,
+    game: h ? p.hackGame : originName(p), moves: moves.slice(0, 4), notes, blocked: p.blocked || '', tag,
   };
 }
 function pkCardHtml(p) {
@@ -223,7 +223,7 @@ function pkCardHtml(p) {
       <dl class="pkc-dl"><dt>Nature</dt><dd>${esc(v.nature)}</dd><dt>Ability</dt><dd>${esc(v.ability)}</dd><dt>Item</dt><dd>${esc(v.item)}</dd><dt>OT / ID</dt><dd>${esc(v.ot || '—')} / ${v.tid ?? '—'}</dd></dl>
       <div class="pkc-moves"><div class="pkc-ml">Moves</div>${v.moves.map(m => `<div class="pkc-mv${m ? '' : ' none'}">${esc(m || '—')}</div>`).join('')}</div>
     </div>
-    ${v.tag ? `<div class="pkc-tag"><span class="srctag">★ ${esc(v.tag.game)}</span> <span>${srcVerb(v.tag)}${srcWhen(v.tag) ? ' ' + esc(srcWhen(v.tag)) : ''}${v.tag.hack ? ' · legality not checked' : ''}</span></div>` : ''}
+    ${v.tag ? `<div class="pkc-tag"><span class="srctag">★ ${esc(v.tag.game)}</span> <span>${srcVerb(v.tag)}${srcWhen(v.tag) ? ' ' + esc(srcWhen(v.tag)) : ''}</span></div>` : ''}
     ${v.blocked ? `<div class="pkc-note warn"><b>Can't be copied</b>${esc(v.blocked)}</div>` : ''}
     ${v.notes.length ? `<div class="pkc-note"><b>Conversion notes</b>${v.notes.map(esc).join('<br>')}</div>` : ''}
   </div>`;
@@ -732,7 +732,7 @@ $('#box-jump').onclick = boxJump;
 function opts(list, cur, all = 'Any') { return `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join(''); }
 $('#filter-btn').onclick = () => {
   const hp = homePkms();
-  const games = [...new Set(hp.map(p => p.version))].map(v => [v, gameName(v)]);
+  const games = [...new Set(hp.map(originKey))].map(k => [k, originLabel(k)]);
   const balls = [...new Set(hp.map(p => p.ball))].map(v => [v, BALLS[v] || 'Ball ' + v]);
   const types = (names ? names.types.slice(0, 18) : []).map((t, i) => [i, t]);
   openSheet(`<h3>Filter &amp; sort</h3>
@@ -765,7 +765,7 @@ const ballImg = (p, cls = 'ballimg') => BALL_SPR[p.ball] ? `<img class="${cls}" 
 function renderTable() {
   const rows = homePkms().filter(matches);
   const k = tableSort.k;
-  const cmp = SORTS[k] || (k === 'ball' ? (a, b) => a.ball - b.ball : k === 'game' ? (a, b) => gameName(a.version).localeCompare(gameName(b.version)) : k === 'types' ? (a, b) => (ptypes(a)[0] ?? 0) - (ptypes(b)[0] ?? 0) : SORTS.box);
+  const cmp = SORTS[k] || (k === 'ball' ? (a, b) => a.ball - b.ball : k === 'game' ? (a, b) => originName(a).localeCompare(originName(b)) : k === 'types' ? (a, b) => (ptypes(a)[0] ?? 0) - (ptypes(b)[0] ?? 0) : SORTS.box);
   rows.sort((a, b) => cmp(a, b) * tableSort.d);
   const th = ([c, t]) => `<th data-k="${c}" class="c-${c} ${k === c ? 'on' : ''}">${t}${k === c ? (tableSort.d > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   const narrow = (window.innerWidth || 999) <= 480 || (document.documentElement.clientWidth || 999) <= 480;
@@ -775,12 +775,12 @@ function renderTable() {
     $('#ptable').innerHTML = `<thead><tr><th></th>` + [['name', 'Pokémon · No. · ball · game'], ['level', 'Lv']].map(th).join('') + `</tr></thead><tbody>` +
       (rows.map(p => `<tr data-id="${esc(p.id)}"><td class="c-spr"><img src="${sprite(p)}" alt="" loading="lazy"></td><td class="c-main">
         <div class="l1"><span class="no">#${String(p.species).padStart(4, '0')}</span> <b>${esc(spName(p))}</b>${p.isShiny ? ' <span class="star">★</span>' : ''} ${genderSym(p.gender)} <span class="tys">${ptypes(p).map(typeChip).join('')}</span></div>
-        <div class="l2">${ballImg(p)}<span>${esc(BALLS[p.ball] || '')}</span><span class="dot">·</span><span>${esc(gameName(p.version))}</span><span class="dot">·</span><span>${esc((boxOf(p) || {}).name || '')}</span></div></td>
+        <div class="l2">${ballImg(p)}<span>${esc(BALLS[p.ball] || '')}</span><span class="dot">·</span><span>${esc(originName(p))}</span><span class="dot">·</span><span>${esc((boxOf(p) || {}).name || '')}</span></div></td>
         <td class="c-lv">${p.level}</td></tr>`).join('') || `<tr><td colspan="3" class="muted">Nothing matches</td></tr>`) + '</tbody>';
   } else {
     $('#ptable').className = 'ptable';
     $('#ptable').innerHTML = `<thead><tr><th></th>${TCOLS.map(th).join('')}</tr></thead><tbody>` +
-      (rows.map(p => `<tr data-id="${esc(p.id)}"><td><img src="${sprite(p)}" alt="" loading="lazy"></td><td>${p.species}</td><td class="nmcell">${esc(spName(p))}${p.isShiny ? ' <span class="star">★</span>' : ''} ${genderSym(p.gender)}</td><td>${p.level}</td><td>${ptypes(p).map(typeChip).join('')}</td><td>${ballImg(p) || esc(BALLS[p.ball] || '')}</td><td>${esc(gameName(p.version))}</td><td>${esc((boxOf(p) || {}).name || '')}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">Nothing matches</td></tr>`) + '</tbody>';
+      (rows.map(p => `<tr data-id="${esc(p.id)}"><td><img src="${sprite(p)}" alt="" loading="lazy"></td><td>${p.species}</td><td class="nmcell">${esc(spName(p))}${p.isShiny ? ' <span class="star">★</span>' : ''} ${genderSym(p.gender)}</td><td>${p.level}</td><td>${ptypes(p).map(typeChip).join('')}</td><td>${ballImg(p) || esc(BALLS[p.ball] || '')}</td><td>${esc(originName(p))}</td><td>${esc((boxOf(p) || {}).name || '')}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">Nothing matches</td></tr>`) + '</tbody>';
   }
   $$('#ptable th[data-k]').forEach(th2 => th2.onclick = () => { tableSort = tableSort.k === th2.dataset.k ? { k: th2.dataset.k, d: -tableSort.d } : { k: th2.dataset.k, d: 1 }; renderTable(); });
   $$('#ptable tr[data-id]').forEach(tr => tr.onclick = () => openSummary(pkms.find(p => p.id === tr.dataset.id)));
@@ -992,6 +992,50 @@ async function saveMarkings(p, marks) {
     toast('Markings saved');
   } catch (e) { toast('Could not save markings: ' + e.message, 5000); }
 }
+/* Legality: PKVault's own PKHeX check (GET storage/pkm/legality), cached per Pokémon and patched into #sum-legal when it
+   arrives. A bank copy that PKHeX rejects gets a "Make legal" button (pkmaker /legalize: previewed, then applied to the
+   PokéBank copy only; a game save is never written). */
+const legalCache = {};
+function legalHtml(p) {
+  const d = legalCache[p.id], m = makerInfo[base(p.filepath)], t = srcTagOf(p), hack = t && t.hack;
+  if (!d) return m ? `<span class="legal ${m.legal ? 'y' : 'n'}">${m.legal ? 'Legal (PKHeX)' : 'Not legal'}</span> <span class="sum-sub">checking…</span>` : `<span class="legal nc">Checking legality…</span>`;
+  if (d.err) return `<span class="legal nc">Legality check unavailable</span>`;
+  if (d.isValid) return `<span class="legal y">Legal (PKHeX)</span>`;
+  const n = d.illegalitiesCount || 1, canFix = !p.saveId && !!makerInfo[base(p.filepath)];
+  return `<div class="legal-row"><span class="legal n">Not legal · ${n} problem${n === 1 ? '' : 's'}</span>${canFix ? ' <button class="fixbtn" id="sum-fix">Make legal</button>' : ''}</div>
+    <details class="legal-why"><summary>What PKHeX found</summary><pre>${esc(d.validityReport || '')}</pre></details>
+    ${hack ? `<p class="legal-note">Pokémon from ${esc(t.game)} often get flagged here: PKHeX only knows the official games, so moves, abilities and places that exist only in the hack look wrong to it. That does not mean the copy is broken.</p>` : ''}
+    ${canFix ? '<p class="legal-note">Make legal changes only this PokéBank copy, never a game save, and shows you the changes first.</p>' : ''}`;
+}
+async function loadLegality(p) {
+  if (legalCache[p.id] && !legalCache[p.id].err) return;
+  try {
+    const r = await api(`api/vault/storage/pkm/legality?pkmIds=${encodeURIComponent(p.id)}${p.saveId ? '&saveId=' + p.saveId : ''}`);
+    legalCache[p.id] = r && r[p.id] ? r[p.id] : { err: true };
+  } catch { legalCache[p.id] = { err: true }; }
+  const el = $('#sum-legal');
+  if (el && el.dataset.id === p.id) { el.innerHTML = legalHtml(p); const b = $('#sum-fix'); if (b) b.onclick = () => makeLegal(p); }
+}
+async function makeLegal(p) {
+  const file = base(p.filepath), btn = $('#sum-fix');
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  try {
+    const r = await api(`api/maker/legalize/${encodeURIComponent(file)}`, { method: 'POST' });
+    if (r.already) { delete legalCache[p.id]; return loadLegality(p); }
+    if (!r.changes.length) { toast("PKHeX can't fix this one automatically: " + (r.remaining || 'no safe fix found').split('\n')[0], 6000); return; }
+    const msg = `Make ${spName(p)} legal?\n\nOnly the PokéBank copy changes (never a game save):\n\n• ${r.changes.join('\n• ')}\n\n`
+      + (r.legal ? 'PKHeX will then accept it.' : 'PKHeX will still flag:\n' + r.remaining) + '\n\nApply these changes?';
+    if (!confirm(msg)) return;
+    const a = await api(`api/maker/legalize/${encodeURIComponent(file)}?apply=true`, { method: 'POST' });
+    if (!a.applied) { toast('Nothing was changed', 5000); return; }
+    delete legalCache[p.id];
+    await load();
+    const q = pkms.find(x => base(x.filepath) === file);
+    toast(a.legal ? 'Fixed: PKHeX now calls it legal' : 'Fixed what PKHeX could; some problems remain', 5000);
+    if (q) openSummary(q);
+  } catch (e) { toast('Could not make it legal: ' + e.message, 6000); }
+  finally { const b = $('#sum-fix'); if (b) { b.disabled = false; b.textContent = 'Make legal'; } }
+}
 function openSummary(p) {
   if (!p) return;
   const file = base(p.filepath), m = makerInfo[file];
@@ -1013,9 +1057,9 @@ function openSummary(p) {
     <div><div class="sum-name">${esc(spName(p))} ${p.isShiny ? '<span class="star">★</span>' : ''} ${p.isAlpha ? '<span class="badge">Alpha</span>' : ''}${p.canGigantamax ? '<span class="badge gx">G-Max</span>' : ''}</div>
      <div class="sum-sub">No. ${String(p.species).padStart(4, '0')} ${esc(nm('species', p.species))} · Lv. ${p.level} ${genderSym(p.gender)}</div>
      <div>${types.map(typeChip).join('')}</div>
-     <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${esc(gameName(p.version))} ${origin ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
+     <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${esc(originName(p))} ${origin ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
      ${srcTagOf(p) ? `<div style="margin-top:6px"><span class="srctag" title="Source game">★ ${esc(srcTagOf(p).game)}</span> <span class="sum-sub">${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}</span></div>` : ''}
-     ${srcTagOf(p) && srcTagOf(p).hack ? `<div style="margin-top:6px"><span class="legal nc" title="PKHeX has no rules for ROM hacks">Legality not checked (ROM hack)</span></div>` : m ? `<div style="margin-top:6px"><span class="legal ${m.legal ? 'y' : 'n'}">${m.legal ? 'Legal (PKHeX)' : 'Not legal'}</span></div>` : ''}
+     <div id="sum-legal" data-id="${esc(p.id)}" style="margin-top:6px">${legalHtml(p)}</div>
     </div></div>
    <div class="tabs"><button data-tab="info">Info</button><button data-tab="stats">Stats</button><button data-tab="judge">Judge</button><button data-tab="moves">Moves</button><button data-tab="ribbons">Ribbons</button></div>
    <div data-pane="info"><dl>
@@ -1024,9 +1068,8 @@ function openSummary(p) {
      <dt>Held item</dt><dd>${p.heldItem ? esc(nm('items', p.heldItem)) : 'None'}</dd>
      <dt>OT / ID</dt><dd>${esc(p.originTrainerName)} / ${p.tid ?? ''}</dd>
      ${srcTagOf(p) ? `<dt>Source game</dt><dd>${esc(srcTagOf(p).game)} · ${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}${srcTagOf(p).from ? ' from ' + esc(srcTagOf(p).from) : ''}</dd>` : ''}
-     ${srcTagOf(p) && srcTagOf(p).hack ? `<dt>Legality</dt><dd>Not checked (${esc(srcTagOf(p).hack)} is a ROM hack)</dd>` : ''}
      ${srcTagOf(p) && (srcTagOf(p).notes || []).length ? `<dt>Conversion notes</dt><dd>${srcTagOf(p).notes.map(esc).join('<br>')}</dd>` : ''}
-     <dt>Origin game</dt><dd>${esc(gameName(p.version))} (Gen ${p.generation})</dd>
+     <dt>Origin game</dt><dd>${esc(originName(p))} ${srcTagOf(p) && srcTagOf(p).hack ? `<span class="muted" title="PKHeX stores it as ${esc(gameName(p.version))}, which is what keeps it convertible">(ROM hack)</span>` : `(Gen ${p.generation})`}</dd>
      <dt>Origin mark</dt><dd>${origin ? `${esc(origin[0])} ${esc(origin[1])}` : 'None'}</dd>
      <dt>Met</dt><dd>${esc(p.originMetLocation || (m && m.metLocation) || '—')}${p.originMetLevel ? ' at Lv. ' + p.originMetLevel : ''}</dd>
      <dt>Met date</dt><dd>${esc(p.originMetDate || (m && m.metDate) || '—')}</dd>
@@ -1059,6 +1102,8 @@ function openSummary(p) {
   body.querySelectorAll('.tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   setTab(sumTab);
   if ($('#sum-release')) $('#sum-release').onclick = () => releaseMany([p]);
+  if ($('#sum-fix')) $('#sum-fix').onclick = () => makeLegal(p);
+  loadLegality(p);
   const mbox = body.querySelector('#markings');
   if (mbox && mbox.dataset.edit === '1') {
     const colored = (+p.generation || 0) >= 7;
@@ -1198,7 +1243,7 @@ function renderStats() {
       <div><b>${hp.filter(p => p.isAlpha).length + hp.filter(p => p.canGigantamax).length}</b><span>alpha / G-Max</span></div>
       <div><b>${saveCount}</b><span>in loaded game saves</span></div>
     </div>
-    <div class="card"><h4>By game of origin</h4>${bars(count(hp, p => p.version), k => esc(gameName(+k)))}</div>
+    <div class="card"><h4>By game of origin</h4>${bars(count(hp, originKey), k => esc(originLabel(k)))}</div>
     <div class="card"><h4>By type</h4>${bars(count(hp, p => ptypes(p)), k => typeChip(+k))}</div>
     <div class="card"><h4>By ball</h4>${bars(count(hp, p => p.ball), k => esc(BALLS[k] || 'Ball ' + k))}</div>
     <div class="card"><h4>By box</h4>${bars(Object.fromEntries(hb.map(b => [b.name, inBox(pkms, b.id).length])), k => esc(k))}</div>
@@ -1220,6 +1265,12 @@ function srcTagOf(p) {
   if (t[p.id]) return t[p.id];
   return Object.values(t).find(x => x.pid != null && x.pid === p.pid && x.tid === p.tid && x.sid === p.sid && x.species === p.species) || null;
 }
+/* Where a Pokémon is "from". ROM hack imports are stored as a real game's data (Unbound mons look like FireRed to PKHeX), so the
+   hack's own name is what people see; p.version itself is never changed. */
+const fullGame = g => /^Pok[eé]mon/.test(g) ? g : 'Pokémon ' + g;
+const originName = p => { const t = srcTagOf(p); return t && t.hack ? fullGame(t.game) : gameName(p.version); };
+const originKey = p => { const t = srcTagOf(p); return t && t.hack ? 'src:' + t.game : String(p.version); };
+const originLabel = k => String(k).startsWith('src:') ? fullGame(String(k).slice(4)) : gameName(+k);
 const srcWhen = t => t.at ? new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
 const srcVerb = t => t.mode === 'transfer' ? 'Transferred' : 'Copied';
 
@@ -1554,7 +1605,7 @@ async function importHackToBank(p, box, game, from, before) {
   let made = fresh.filter(q => !before.has(q.id));
   if (!made.length && r && r.push && r.push.moved) made = fresh.filter(q => q.id === r.push.moved.pkVaultId);
   const tags = srcTags(), at = new Date().toISOString();
-  made.forEach(q => { tags[q.id] = { game, mode: 'copy', at, from, pid: q.pid, tid: q.tid, sid: q.sid, species: q.species, hack: p.hackGame, legality: 'not checked', notes: p.hack.flags.slice(), file: r && r.pokemon ? r.pokemon.id : undefined }; });
+  made.forEach(q => { tags[q.id] = { game, mode: 'copy', at, from, pid: q.pid, tid: q.tid, sid: q.sid, species: q.species, hack: p.hackGame, notes: p.hack.flags.slice(), file: r && r.pokemon ? r.pokemon.id : undefined }; });
   await saveMeta();
   return { box, made };
 }
