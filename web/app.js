@@ -598,15 +598,37 @@ document.addEventListener('contextmenu', e => { if (td.active || (e.target.close
 document.addEventListener('selectstart', e => { if (td.active || (e.target.closest && e.target.closest('#grid .slot'))) e.preventDefault(); });
 
 /* multi-select */
-function exitSelect() { selMode = false; placing = false; selected.clear(); boxCtx.anchor = null; boxCtx.range = false; $('#sel-toggle') && ($('#sel-toggle').textContent = '☑ Select'); }
+/* The select bar (Boxes and Transfer share it): count pill, All, Range, actions. The chip tray and the "more" menu are popovers
+   that overlay the page, so the layout underneath never changes. */
+const selPop = { box: '', tr: '' };
+function setSelLabel(btn, text, hasList) {
+  const l = btn.querySelector('.lbl'); if (l.textContent !== text) l.textContent = text;
+  btn.classList.toggle('has', hasList);
+}
+function applySelPop(w) {
+  const o = selPop[w], ids = w === 'box' ? ['#sel-pop-tray', '#sel-pop-more', '#sel-count', '#sel-more'] : ['#tr-tray-wrap', null, '#tr-count', null];
+  const t = $(ids[0]), m = ids[1] && $(ids[1]), c = $(ids[2]), mb = ids[3] && $(ids[3]);
+  t.hidden = o !== 'tray'; if (m) m.hidden = o !== 'more';
+  c.setAttribute('aria-expanded', o === 'tray'); if (mb) mb.setAttribute('aria-expanded', o === 'more');
+}
+function toggleSelPop(w, which) { selPop[w] = selPop[w] === which ? '' : which; if (w === 'box' && !selected.size) selPop.box = ''; applySelPop(w); }
+document.addEventListener('click', e => {
+  if (!e.target.closest('.selbar') && (selPop.box || selPop.tr)) { selPop.box = selPop.tr = ''; applySelPop('box'); applySelPop('tr'); }
+  else if (e.target.closest('#sel-pop-more button')) { selPop.box = ''; applySelPop('box'); }
+});
+$('#sel-count').onclick = () => { if (selected.size) toggleSelPop('box', 'tray'); };
+$('#sel-more').onclick = () => toggleSelPop('box', 'more');
+function exitSelect() { selPop.box = ''; selMode = false; placing = false; selected.clear(); boxCtx.anchor = null; boxCtx.range = false; $('#sel-toggle') && ($('#sel-toggle').textContent = '☑ Select'); }
 function updateSelBar() {
   $('#selbar').hidden = !selMode;
   $('#sel-toggle').classList.toggle('on', selMode);
-  $('#sel-count').textContent = placing ? `Tap where to put ${selected.size}` : boxCtx.range ? 'Tap the last Pokémon of the range' : `${selected.size} selected`;
-  $('#sel-place').textContent = placing ? 'Cancel move' : 'Move…';
-  ['#sel-place', '#sel-tobox', '#sel-release'].forEach(s => $(s).disabled = !selected.size);
+  setSelLabel($('#sel-count'), placing ? `Tap where to put ${selected.size}` : boxCtx.range ? 'Tap the last one' : `${selected.size} selected`, selected.size > 0 && !placing && !boxCtx.range);
+  $('#sel-place').textContent = placing ? 'Cancel' : 'Move…';
+  ['#sel-place', '#sel-more', '#sel-tobox', '#sel-release'].forEach(s => $(s).disabled = !selected.size);
+  if (!selected.size || !selMode) selPop.box = '';
+  applySelPop('box');
   const box = homeBoxes()[boxIdx], ids = box ? boxOrder(box) : [], allOn = ids.length > 0 && ids.every(id => selected.has(id));
-  $('#sel-all').textContent = allOn ? 'Unselect box' : 'Select all in box'; $('#sel-all').disabled = !ids.length;
+  $('#sel-all').textContent = allOn ? 'None' : 'All'; $('#sel-all').title = allOn ? 'Unselect this box' : 'Select every Pokémon in this box'; $('#sel-all').disabled = !ids.length;
   $('#sel-range').classList.toggle('on', boxCtx.range);
   if (selMode) pkTray($('#sel-tray'), [...selected].map(id => pkms.find(p => p.id === id)).filter(Boolean));
   document.body.classList.toggle('placing', placing);
@@ -1446,15 +1468,15 @@ function trActions(p, src) {
 function renderTrSel() {
   const list = trList(), sel = trSelList(), n = sel.length, copy = trMode === 'copy';
   const hb = homeBoxes(), bkBox = hb[bkIdx];
-  $('#tr-count').textContent = n ? `${n} selected` : 'Nothing selected yet';
+  setSelLabel($('#tr-count'), trCtx.range ? 'Tap the last one' : n ? `${n} selected` : 'Nothing selected yet', n > 0 && !trCtx.range);
   const pickable = trOrder().filter(id => !trWhyNot(list.find(p => p.id === id)));
   const allOn = pickable.length > 0 && pickable.every(id => trSel.has(id));
-  const all = $('#tr-all'); all.textContent = allOn ? 'Unselect box' : 'Select all in box'; all.disabled = !pickable.length;
+  const all = $('#tr-all'); all.textContent = allOn ? 'None' : 'All'; all.title = allOn ? 'Unselect this box' : 'Select every Pokémon in this box'; all.disabled = !pickable.length;
   $('#tr-range').classList.toggle('on', trCtx.range);
-  $('#tr-range').textContent = trCtx.range ? '↔ Tap the last one' : '↔ Range';
   const fp = trFocusP(); $('#tr-details').disabled = !fp;
   pkTray($('#tr-tray'), sel);
-  $('#tr-tray-wrap').classList.toggle('has', n > 0);
+  if (!n) selPop.tr = '';
+  applySelPop('tr');
   const plan = trPlan(n), warn = $('#tr-warn');
   let w = '', cls = '';
   if (!bkBox) { w = 'No PokéBank box to put them in.'; cls = 'bad'; }
@@ -1519,6 +1541,7 @@ $('#tr-all').onclick = () => {
 };
 $('#tr-range').onclick = () => { trCtx.range = !trCtx.range; renderTrSel(); };
 $('#tr-details').onclick = () => trOpenSheet();
+$('#tr-count').onclick = () => { if (trSelList().length) toggleSelPop('tr', 'tray'); };
 $('#tr-tray').onclick = e => {
   const c = e.target.closest('.chip2'); if (!c) return;
   if (e.target.closest('.cx')) trSel.delete(c.dataset.id); else trFocus = { id: c.dataset.id, src: 'save' };

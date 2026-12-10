@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16b3a6">
 <title>PokéBank Home</title>
-<link rel="stylesheet" href="style.css?v=1796910000"></head>
+<link rel="stylesheet" href="style.css?v=1796920000"></head>
 <body>
 <div id="app">
   <!-- MENU -->
@@ -28,9 +28,27 @@
       <div class="bar-title"><span class="ball"></span>Boxes</div>
       <div class="seg" id="box-view-seg"><button data-view="box" class="on">Box</button><button data-view="list">List</button><button data-view="all">All</button></div>
     </header>
-    <div class="searchbar">
-      <input id="box-search" type="search" placeholder="Search" autocomplete="off">
-      <button class="pillbtn" id="filter-btn">Filter &amp; sort</button>
+    <div class="topslot" id="box-top">
+      <div class="searchbar">
+        <input id="box-search" type="search" placeholder="Search" autocomplete="off">
+        <button class="pillbtn" id="filter-btn">Filter &amp; sort</button>
+      </div>
+      <!-- Select bar: lies exactly over the search row (same box), so turning select mode on/off moves nothing. -->
+      <div class="selbar" id="selbar" hidden>
+        <div class="selpill">
+          <button class="selcount" id="sel-count" aria-expanded="false" title="Show who is selected"><span class="lbl">0 selected</span><i class="car">▾</i></button>
+          <button id="sel-all" title="Select every Pokémon in this box">All</button>
+          <button id="sel-range" title="Range: tap the first, then the last">↔</button>
+          <button id="sel-place">Move…</button>
+          <button id="sel-more" aria-label="More" aria-expanded="false">⋯</button>
+          <button id="sel-done" class="done">Done</button>
+        </div>
+        <div class="selpop" id="sel-pop-tray" hidden><div class="tray" id="sel-tray"></div></div>
+        <div class="selpop selmenu" id="sel-pop-more" hidden>
+          <button id="sel-tobox">Move to a box…</button>
+          <button id="sel-release" class="danger">Release…</button>
+        </div>
+      </div>
     </div>
 
     <div class="view" id="view-box">
@@ -51,16 +69,6 @@
     </div>
     <div class="view" id="view-list" hidden><div class="tablewrap"><table class="ptable" id="ptable"></table></div></div>
     <div class="view" id="view-all" hidden><p class="all-hint">Drag a box to put it somewhere else. On a phone, press and hold a box first.</p><div class="allboxes" id="allboxes"></div></div>
-    <div class="selbar" id="selbar" hidden>
-      <span id="sel-count">0 selected</span>
-      <div class="tray" id="sel-tray"></div>
-      <button id="sel-all">Select all in box</button>
-      <button id="sel-range">↔ Range</button>
-      <button id="sel-place">Move…</button>
-      <button id="sel-tobox">To box</button>
-      <button id="sel-release" class="danger">Release</button>
-      <button id="sel-done">Done</button>
-    </div>
   </section>
 
   <!-- STATS -->
@@ -97,6 +105,17 @@
         <div class="tr-explain" id="tr-explain"></div>
       </div>
     </div>
+    <div class="topslot tr-slot" id="tr-slot">
+      <div class="selbar always">
+        <div class="selpill" id="tr-selrow">
+          <button class="selcount" id="tr-count" aria-expanded="false" title="Show who is selected"><span class="lbl">Nothing selected yet</span><i class="car">▾</i></button>
+          <button id="tr-all" title="Select every Pokémon in this box">All</button>
+          <button id="tr-range" title="Range: tap the first, then the last">↔</button>
+          <button id="tr-details" title="Details of the highlighted Pokémon">ⓘ</button>
+        </div>
+        <div class="selpop" id="tr-tray-wrap" hidden><div class="tray" id="tr-tray"></div></div>
+      </div>
+    </div>
     <div class="tr-wrap">
       <div class="tr-side">
         <div class="side-title static">Game save</div>
@@ -110,8 +129,7 @@
       </div>
     </div>
     <div class="tr-foot">
-      <div class="tr-selrow"><span class="cnt" id="tr-count">Nothing selected yet</span><button id="tr-all">Select all in box</button><button id="tr-range">↔ Range</button><button id="tr-details" title="Details of the highlighted Pokémon">ⓘ Details</button></div>
-      <div class="tr-traywrap" id="tr-tray-wrap"><div class="tray" id="tr-tray"></div><p class="tr-tip"><span class="t-touch">Tap to select · long-press or tap ⓘ for details</span><span class="t-mouse">Click to select · Shift-click for a range · hover for a bigger picture</span></p></div>
+      <p class="tr-tip"><span class="t-touch">Tap to select · long-press or tap ⓘ for details</span><span class="t-mouse">Click to select · Shift-click for a range · hover for a bigger picture</span></p>
       <div class="tr-warn" id="tr-warn" hidden></div>
       <button class="cta" id="tr-go" disabled>Pick Pokémon to copy</button>
     </div>
@@ -204,8 +222,8 @@
   <div id="sheet-body"></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
-<script src="vendor/qrcode.js?v=1796910000"></script>
+<script src="vendor/qrcode.js?v=1796920000"></script>
 <div class="pk-tip" id="pk-tip" hidden></div>
-<script src="unbound.js?v=1796910000"></script>
-<script src="app.js?v=1796910000"></script>
+<script src="unbound.js?v=1796920000"></script>
+<script src="app.js?v=1796920000"></script>
 </body></html>

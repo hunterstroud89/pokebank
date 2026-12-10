@@ -166,11 +166,7 @@ body.placing #grid .slot.empty{outline:2px dashed #ffffffcc;outline-offset:-4px}
 .box-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:560px;margin:10px auto 0}
 .box-actions button{border:0;border-radius:16px;padding:9px 4px;background:#fff;color:var(--teal3);font-weight:600;font-size:13px;box-shadow:0 2px 6px #0a6b6322;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .box-actions button.on{background:var(--sel);color:#3b2f00}
-.selbar{position:sticky;bottom:0;margin-top:12px;display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:10px 12px calc(10px + var(--safe-b));background:#14302df0;color:#fff;z-index:6}
-.selbar span{flex:1 0 100%;text-align:center;font-size:13px}
-.selbar button{border:0;border-radius:16px;padding:8px 12px;background:#ffffff26;color:#fff;font-weight:600}
-.selbar button:disabled{opacity:.4}
-.selbar .danger,button.danger{background:#e5484d;color:#fff}
+button.danger{background:#e5484d;color:#fff}
 button.danger:disabled{background:#e5484d66}
 button.primary,.btn{border:0;border-radius:16px;padding:9px 14px;background:var(--teal);color:#fff;font-weight:700;text-decoration:none;display:inline-block}
 .muted{color:var(--muted);font-size:12px}
@@ -517,8 +513,6 @@ body.tdrag{touch-action:none;overscroll-behavior:none}
 .pkt-t b{font-size:17px;color:var(--teal3)}
 .pkt-t div{display:flex;gap:3px;flex-wrap:wrap}
 /* box page: selection bar with chip tray */
-.selbar .tray{flex:1 0 100%;justify-content:flex-start}
-.selbar button.on{background:var(--sel);color:#3b2f00}
 /* Box page, desktop: the card sits in a side panel */
 .pk-side{display:none}
 @media (min-width:900px) and (min-height:561px){
@@ -559,15 +553,8 @@ body.tdrag{touch-action:none;overscroll-behavior:none}
 .side-title small{font-weight:600;opacity:.7}
 .boxhead .bname{flex:1;width:auto;height:auto;min-width:0;background:#fff;border:0;padding:6px 8px;border-radius:30px;font-weight:700;color:var(--teal2);font-size:14px;box-shadow:0 2px 0 #0002;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-foot{position:sticky;bottom:0;z-index:6;margin-top:auto;background:#f1fbf9f2;box-shadow:0 -4px 16px #083f3a22;border-radius:18px 18px 0 0;padding:10px 12px calc(10px + var(--safe-b));max-width:760px;width:100%;align-self:center}
-.tr-selrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.tr-selrow .cnt{font-size:15px;font-weight:800;color:#0b5f58;flex:1 1 auto}
-.tr-selrow button{border:0;background:#fff;color:#0f8a7f;font-weight:700;border-radius:16px;padding:7px 11px;font-size:13px;box-shadow:inset 0 0 0 2px #1ab5a6}
-.tr-selrow button.on{background:var(--sel);color:#3b2f00;box-shadow:inset 0 0 0 2px #e0b400}
-.tr-selrow button:disabled{opacity:.45}
-.tr-traywrap{margin-top:8px}
-.tr-traywrap .tray{background:#ffffffd0;border-radius:16px;padding:6px}
+
 .tr-tip{font-size:12px;color:#3f7d77;text-align:center;margin:2px 0 0}
-.tr-traywrap.has .tr-tip{display:none}
 @media (hover:hover) and (pointer:fine){.t-touch{display:none}}
 @media (hover:none),(pointer:coarse){.t-mouse{display:none}}
 .tr-warn{margin-top:8px;border-radius:12px;padding:7px 11px;font-size:12.5px}
@@ -587,7 +574,6 @@ body.tdrag{touch-action:none;overscroll-behavior:none}
 @media (max-width:480px){
   .tr-top{padding:8px 6px 0}.tr-wrap{padding:8px 6px;gap:5px}
   .tr-big{padding:10px 6px}.tr-big small{display:none}
-  .tr-selrow button{padding:6px 9px;font-size:12px}
   .cta{font-size:16px;padding:13px}
 }
 /* sticky bars stick to the window, not to an inner scroller */
@@ -628,3 +614,29 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
 .legal-why{margin-top:6px;font-size:12px;color:var(--muted)}.legal-why summary{cursor:pointer}
 .legal-why pre{white-space:pre-wrap;margin:6px 0 0;padding:8px;background:#f3f7f7;border-radius:10px;font:12px/1.4 inherit;color:#33474a}
 .legal-note{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--muted)}
+
+/* ---- Select bar: white/teal pill with a yellow count, at the top, over the search row (nothing moves) ---- */
+.topslot{position:relative}
+.selbar{position:absolute;left:0;right:0;top:0;bottom:0;padding:10px 12px;z-index:30}
+.selbar[hidden]{display:none}
+.selbar.always{position:static;height:58px;padding:10px 12px;box-sizing:border-box}
+.tr-slot{position:relative;width:100%;max-width:760px;align-self:center}
+.selpill{display:flex;align-items:center;gap:4px;height:100%;box-sizing:border-box;background:#fff;border-radius:22px;padding:3px;box-shadow:inset 0 0 0 2px #1ab5a6,0 2px 8px #0a6b6322}
+.selpill button{border:0;background:#e3f6f3;color:#0f7f75;font:inherit;font-size:13px;font-weight:700;border-radius:18px;padding:0 10px;height:100%;white-space:nowrap;flex:0 0 auto;cursor:pointer}
+.selpill #sel-range{font-size:16px}
+.selpill button:disabled{opacity:.45}
+.selpill button.on{background:var(--sel);color:#3b2f00}
+.selpill .selcount{background:var(--sel);color:#3b2f00;display:flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;overflow:hidden;font-weight:800}
+.selcount .lbl{overflow:hidden;text-overflow:ellipsis}
+.selcount .car{display:none;font-style:normal;font-size:11px}
+.selcount.has .car{display:inline}
+.selpill .done{margin-left:auto;background:var(--teal);color:#fff}
+.selpill .selcount + button, .selpill #tr-all{margin-left:2px}
+.selpop{position:absolute;left:12px;right:12px;top:calc(100% - 8px);z-index:31;background:#fff;border-radius:16px;box-shadow:0 12px 32px #083f3a45;padding:8px}
+.selpop[hidden]{display:none}
+.selpop .tray{flex-wrap:wrap;max-height:min(46vh,320px);overflow-y:auto}
+.selmenu{left:auto;width:min(240px,calc(100% - 24px));display:flex;flex-direction:column;gap:6px}
+.selmenu button{border:0;border-radius:14px;padding:11px 12px;background:#e3f6f3;color:#0f7f75;font:inherit;font-weight:700;text-align:left}
+.selmenu button.danger{background:#fde2df;color:#c0392b}
+.selmenu button:disabled{opacity:.45}
+@media (max-width:380px){.selpill button{padding:0 8px;font-size:12px}}
