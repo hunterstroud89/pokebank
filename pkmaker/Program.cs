@@ -662,7 +662,59 @@ app.MapPost("/import", async (HttpRequest req, IHttpClientFactory f) =>
     return Results.Ok(new { pokemon = Describe(pk, id), push });
 }).DisableAntiforgery();
 
+// ---- Make legal -------------------------------------------------------------------------------------------------------
+// Targeted fixes on the stored (bank) copy only: it never touches a save. Each step is kept only if PKHeX then finds fewer
+// problems. apply=false previews (nothing is written); apply=true writes the file and has PKVault rescan.
+int Problems(LegalityAnalysis la) => la.Results.Count(r => !r.Valid) + la.Info.Moves.Count(r => !r.Valid) + la.Info.Relearn.Count(r => !r.Valid);
+string Moves(PKM p) => string.Join(", ", new[] { p.Move1, p.Move2, p.Move3, p.Move4 }.Where(m => m != 0).Select(m => At(S.Move, m)));
+string Relearn(PKM p) => string.Join(", ", new[] { p.RelearnMove1, p.RelearnMove2, p.RelearnMove3, p.RelearnMove4 }.Where(m => m != 0).Select(m => At(S.Move, m)));
+string Place(PKM p) => SafeMet(p) ?? "";
+(PKM result, List<string> changes) Legalize(PKM start)
+{
+    var cur = start.Clone();
+    var changes = new List<string>();
+    void Step(string label, Action<PKM, LegalityAnalysis> fix, Func<PKM, string> show)
+    {
+        var la = new LegalityAnalysis(cur);
+        if (la.Valid) return;
+        var c = cur.Clone();
+        try { fix(c, la); } catch { return; }
+        var after = new LegalityAnalysis(c);
+        if (Problems(after) >= Problems(la)) return;
+        var a = show(cur); var b = show(c);
+        if (a != b) changes.Add($"{label}: {(a == "" ? "(none)" : a)} → {(b == "" ? "(none)" : b)}");
+        cur = c;
+    }
+    Step("Moves", (c, la) => { var mv = new ushort[4]; la.GetMoveSet(mv, false); c.SetMoves(mv); c.HealPP(); }, Moves);
+    Step("Relearn moves", (c, la) => c.SetRelearnMoves(la), Relearn);
+    Step("Where it was met", (c, la) => { var m = EncounterSuggestion.GetSuggestedMetInfo(c); if (m != null) { c.MetLocation = m.Location; c.MetLevel = m.GetSuggestedMetLevel(c); } }, Place);
+    Step("Nickname", (c, la) => c.ClearNickname(), p => p.Nickname);
+    Step("Ability", (c, la) => c.RefreshAbility(c.AbilityNumber >> 1), p => At(S.Ability, p.Ability));
+    Step("Ball", (c, la) => c.Ball = 4, p => At(BallNames, p.Ball));
+    Step("Memories", (c, la) => { if (c is PK9 k9) k9.FixMemories(); else if (c is PK8 k8) k8.FixMemories(); else if (c is PK7 k7) k7.FixMemories(); else if (c is PK6 k6) k6.FixMemories(); }, p => "");
+    return (cur, changes);
+}
+app.MapPost("/legalize/{id}", async (string id, bool? apply, IHttpClientFactory f) =>
+{
+    var pk = Load(id);
+    if (pk == null) return Results.NotFound();
+    var before = new LegalityAnalysis(pk);
+    if (before.Valid) return Results.Ok(new { already = true, legal = true, changes = Array.Empty<string>(), remaining = "", applied = false });
+    var (fixedPk, changes) = Legalize(pk);
+    var after = new LegalityAnalysis(fixedPk);
+    var better = changes.Count > 0 && Problems(after) < Problems(before);
+    object? push = null;
+    if (apply == true && better)
+    {
+        await File.WriteAllBytesAsync(Path.Combine(outDir, SafeId(id)), Stored(fixedPk));
+        push = await PushToVault(f);
+    }
+    return Results.Ok(new { already = false, legal = after.Valid, changes, problemsBefore = Problems(before), problemsAfter = Problems(after),
+        remaining = after.Valid ? "" : after.Report(), applied = apply == true && better, push });
+});
+
 app.Run();
+
 
 record CreateRequest(string Species, int? Level, string? Version, bool? Shiny, string? Nature, string[]? Moves,
     string? Nickname, string? HeldItem, int? Form, string? Ot, bool? Push, bool? AllowIllegal, string? Ability, string? Ball);
