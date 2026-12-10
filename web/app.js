@@ -44,7 +44,7 @@ async function api(p, o) {
   return t ? JSON.parse(t) : null;
 }
 const J = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-async function commit() { try { await api('api/vault/storage/action/save', { method: 'POST' }); } catch (e) { await api('api/vault/storage/action/save', { method: 'POST' }); } }
+async function commit() { try { await api('api/vault/storage/action/save', { method: 'POST', keepalive: true }); } catch (e) { await api('api/vault/storage/action/save', { method: 'POST', keepalive: true }); } }
 const nm = (list, i) => (names && names[list] && names[list][i]) || ('#' + i);
 const spName = p => p.isNicknamed && p.nickname ? p.nickname : nm('species', p.species);
 const sprite = p => p && p.species ? SPR + (p.isShiny ? 'shiny/' : '') + p.species + '.png' : '';
@@ -82,11 +82,14 @@ async function loadNames() {
     $('#natures').innerHTML += names.natures.map(n => `<option>${esc(n)}</option>`).join('');
   } catch (e) { console.warn(e); }
 }
+let loadSeq = 0;
 async function load() {
+  const seq = ++loadSeq;
   await loadNames();
   try {
     const [bk, bx, pv, sv] = await Promise.all([
       api('api/vault/storage/main/bank'), api('api/vault/storage/box'), api('api/vault/storage/main/pkm-version'), api('api/vault/save-infos')]);
+    if (seq !== loadSeq || pendingMoves > 0) return; // a newer load or an unsaved move: don't overwrite it with stale data
     banks = bk; boxes = bx; pkms = pv; saves = sv;
     makerInfo = {};
     try { (await api('api/maker/pkm')).forEach(m => makerInfo[m.id] = m); } catch {}
@@ -100,6 +103,7 @@ async function load() {
     $('#menu-count').textContent = `${pkms.length} stored`;
     $('#menu-stats').textContent = `${shinies} shiny`;
   } catch (e) { $('#menu-status').textContent = /Session expired/.test(e.message) ? e.message : 'PKVault unreachable (' + String(e.message).slice(0, 60) + ')'; console.error(e); }
+  if (seq !== loadSeq) return;
   renderBoxes();
 }
 async function saveMeta() { await api('api/maker/meta', J('PUT', meta)); }
@@ -165,7 +169,7 @@ function renderBoxes() {
   const box = hb[boxIdx];
   $('#boxname').textContent = box ? box.name : 'No boxes';
   $('#boxcard').style.background = wallOf(box);
-  $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode });
+  if (!patchGrid(box)) $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode });
   const cnt = box ? inBox(pkms, box.id).length : 0;
   $('#boxcount').textContent = `${cnt}/${box ? box.slotCount : 30} · box ${hb.length ? boxIdx + 1 : 0} of ${hb.length}`;
   $('#filter-btn').textContent = filterCount() ? `Filter (${filterCount()})` : 'Filter & sort';
@@ -174,21 +178,52 @@ function renderBoxes() {
   fitBoxGrid();
   updateSelBar();
 }
-function bindGrid(box) {
-  $$('#grid .slot').forEach(el => {
-    el.onclick = () => { if (td.suppressClick) return; onSlotTap(box, +el.dataset.slot, el.dataset.id); };
-    if (el.dataset.id && !selMode) {
-      el.ondragstart = e => { e.dataTransfer.setData('text/plain', el.dataset.id); el.classList.add('dragging'); };
-      el.ondragend = () => el.classList.remove('dragging');
-    }
-    el.ondragover = e => { e.preventDefault(); el.classList.add('over'); };
-    el.ondragleave = () => el.classList.remove('over');
-    el.ondrop = async e => {
-      e.preventDefault(); el.classList.remove('over');
-      const id = e.dataTransfer.getData('text/plain');
-      if (id && id !== el.dataset.id) await moveMany([id], box, +el.dataset.slot, true);
-    };
+function bindSlot(el, box) {
+  el.onclick = () => { if (td.suppressClick) return; onSlotTap(box, +el.dataset.slot, el.dataset.id); };
+  el.ondragstart = el.ondragend = null;
+  if (el.dataset.id && !selMode) {
+    el.ondragstart = e => { e.dataTransfer.setData('text/plain', el.dataset.id); el.classList.add('dragging'); };
+    el.ondragend = () => el.classList.remove('dragging');
+  }
+  el.ondragover = e => { e.preventDefault(); el.classList.add('over'); };
+  el.ondragleave = () => el.classList.remove('over');
+  el.ondrop = async e => {
+    e.preventDefault(); el.classList.remove('over');
+    const id = e.dataTransfer.getData('text/plain');
+    if (id && id !== el.dataset.id) await moveMany([id], box, +el.dataset.slot, true);
+  };
+}
+function bindGrid(box) { $$('#grid .slot').forEach(el => bindSlot(el, box)); }
+/* Re-draw only the grid slots whose Pokémon (or select/dim state) changed, and only when the grid
+   on screen is the box being shown. Existing <img> nodes are moved rather than re-created, so sprites
+   never reload or flash. Returns false when a full renderBoxes() is needed instead. */
+function patchGrid(box) {
+  const hb = homeBoxes();
+  if (!box || hb[boxIdx] !== box) return false;
+  const els = $$('#grid .slot');
+  const tpl = document.createElement('template');
+  tpl.innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode });
+  const want = [...tpl.content.children];
+  if (els.length !== want.length) return false;
+  want.forEach((w, i) => {
+    const el = els[i];
+    if (el.outerHTML === w.outerHTML) return;
+    const oi = el.querySelector('img'), wi = w.querySelector('img');
+    if (oi && wi && oi.getAttribute('src') === wi.getAttribute('src')) wi.replaceWith(oi); // keep the loaded sprite
+    el.replaceWith(w);
+    bindSlot(w, box);
   });
+  return true;
+}
+function refreshAfterMove(targetBox) {
+  const hb = homeBoxes(), shown = hb[boxIdx];
+  if (!patchGrid(shown)) renderBoxes();
+  const cnt = shown ? inBox(pkms, shown.id).length : 0;
+  $('#boxcount').textContent = `${cnt}/${shown ? shown.slotCount : 30} · box ${hb.length ? boxIdx + 1 : 0} of ${hb.length}`;
+  if (boxView === 'list') renderTable();
+  if (boxView === 'all') renderAll();
+  renderLandPanels();
+  updateSelBar();
 }
 function onSlotTap(box, slot, id) {
   if (placing) {
@@ -207,6 +242,41 @@ function onSlotTap(box, slot, id) {
     openSummary(pkms.find(p => p.id === id));
   }
 }
+/* Moves are shown at once (optimistic) and saved to PKVault in the background, one after another.
+   Before this, the UI waited for move (≈0.3–0.7 s) + save (≈0.8–1.6 s) + a full reload of every list. */
+let moveQueue = Promise.resolve(), pendingMoves = 0, moveSyncFailed = false;
+function syncMove(body) {
+  pendingMoves++;
+  moveQueue = moveQueue.then(async () => {
+    await api('api/vault/storage/move/pkm', { ...J('PUT', body), keepalive: true });
+    await commit();
+  }).catch(e => {
+    moveSyncFailed = true;
+    toast('Move failed to save: ' + e.message, 5000);
+  }).then(async () => {
+    pendingMoves--;
+    if (pendingMoves === 0 && moveSyncFailed) {
+      // background refresh so the bank, list and All views match the server; also restores the old
+      // positions if a save failed
+      moveSyncFailed = false;
+      await load();
+      toast('Reloaded the boxes from the server', 3000);
+    }
+  });
+}
+function applyLocalMove(ids, box, slots, allowSwap) {
+  const moving = ids.map(id => pkms.find(p => p.id === id)).filter(Boolean);
+  if (moving.length !== ids.length) return false;
+  if (allowSwap && ids.length === 1) {
+    const m = moving[0];
+    const occ = pkms.find(p => String(p.boxId) === String(box.id) && p.boxSlot === slots[0] && p.id !== m.id);
+    if (occ) { occ.boxId = m.boxId; occ.boxSlot = m.boxSlot; } // swap: the other Pokémon takes the old slot
+    m.boxId = box.id; m.boxSlot = slots[0];
+    return true;
+  }
+  moving.forEach((p, i) => { p.boxId = box.id; p.boxSlot = slots[i]; });
+  return true;
+}
 async function moveMany(ids, box, startSlot, allowSwap) {
   if (!box || !ids.length) return;
   const used = new Set(inBox(pkms, box.id).filter(p => !ids.includes(p.id)).map(p => p.boxSlot));
@@ -215,12 +285,12 @@ async function moveMany(ids, box, startSlot, allowSwap) {
   else for (let s = startSlot; slots.length < ids.length && s < n; s++) if (!used.has(s)) slots.push(s);
   if (slots.length < ids.length) for (let s = 0; slots.length < ids.length && s < startSlot; s++) if (!used.has(s)) slots.push(s);
   if (slots.length < ids.length) return toast(`Not enough free slots in ${box.name}`);
-  try {
-    await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: ids, sourceSaveId: null, targetSaveId: null, targetBoxId: String(box.id), targetBoxSlots: slots, attached: false }));
-    await commit();
-    toast(ids.length > 1 ? `Moved ${ids.length} Pokémon to ${box.name}` : `Moved to ${box.name}`);
-    exitSelect(); await load();
-  } catch (e) { toast('Move failed: ' + e.message, 5000); }
+  const body = { pkmIds: ids, sourceSaveId: null, targetSaveId: null, targetBoxId: String(box.id), targetBoxSlots: slots, attached: false };
+  const local = applyLocalMove(ids, box, slots, allowSwap);
+  toast(ids.length > 1 ? `Moved ${ids.length} Pokémon to ${box.name}` : `Moved to ${box.name}`);
+  exitSelect();
+  if (local) refreshAfterMove(box); else await load();
+  syncMove(body);
 }
 function setBoxView(v) { boxView = v; $$('#box-view-seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v)); ['box','list','all'].forEach(x => $('#view-' + x).hidden = x !== v); }
 $$('#box-view-seg button').forEach(b => b.onclick = () => setBoxView(b.dataset.view));
@@ -239,7 +309,7 @@ function tdClearHover() {
   if (td.hoverBtn) td.hoverBtn.classList.remove('drophover');
   td.hoverBtn = null; clearTimeout(td.hoverT); td.hoverT = null;
 }
-function tdCancelPending() { clearTimeout(td.timer); td.timer = null; td.pend = null; }
+function tdCancelPending() { clearTimeout(td.timer); td.timer = null; td.pend = null; $$('#grid .slot.pressing').forEach(x => x.classList.remove('pressing')); }
 function tdEnd() {
   tdCancelPending(); tdClearHover();
   if (td.ghost) td.ghost.remove();
@@ -254,7 +324,7 @@ function tdStart(slotEl, x, y) {
   const id = slotEl.dataset.id;
   td.active = true;
   td.ids = (selMode && selected.has(id)) ? [...selected] : [id];
-  td.srcEl = slotEl; slotEl.classList.add('dragging');
+  td.srcEl = slotEl; slotEl.classList.remove('pressing'); slotEl.classList.add('dragging');
   document.body.classList.add('tdrag');
   const g = document.createElement('div');
   g.className = 'drag-ghost';
@@ -316,10 +386,11 @@ async function tdDrop(x, y) {
   }
 }
 /* v5 iOS drag: one pointer pipeline for touch/pen + a Touch-event fallback, 300 ms long-press, page scroll blocked while dragging */
-const TD_HOLD = 300, TD_SLOP = 12;
+const TD_HOLD = 220, TD_SLOP = 12; // was 300 ms; the slot now shows a 'press' ring straight away
 function tdPending(slotEl, x, y, pid) {
   if (placing || td.active) return;
   td.pend = { x, y, el: slotEl, pid };
+  slotEl.classList.add('pressing');
   clearTimeout(td.timer);
   td.timer = setTimeout(() => {
     if (!td.pend) return;
