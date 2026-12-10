@@ -697,3 +697,51 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
 .boxhead.sm #sv-boxname.team{background:#fff8dc;box-shadow:inset 0 0 0 2px #f2b705;color:#7a5600}
 .team-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#f5b800;color:#fff;font-size:11px;margin-right:5px;vertical-align:-3px;box-shadow:0 1px 0 #b8860b}
 @media (max-width:480px){.boxhead.sm>div{font-size:12px;padding:5px 3px}.boxhead.sm{gap:4px}.team-badge{width:15px;height:15px;font-size:9px;margin-right:3px}}
+
+/* ---- Box page round 1: box count in the name pill + slim HOME-style box picker (list button on the left of the pill) ---- */
+#view-box .boxhead{position:relative}
+#view-box .boxhead .bnwrap{background:#fff;border-radius:30px;box-shadow:0 2px 0 #0002;align-items:stretch;padding:0}
+#view-box .boxhead .bnwrap .boxname{background:transparent;box-shadow:none;display:flex;align-items:center;text-align:left;
+  padding:8px 76px 8px 6px;border-radius:0 30px 30px 0}
+#view-box .boxhead .bnwrap .boxname .bn-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* count: pinned to the right of the pill, just left of ⋯ (same spot while renaming) */
+#view-box .boxhead .bnwrap .bn-count{position:absolute;right:42px;top:50%;transform:translateY(-50%);min-width:2ch;text-align:right;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums;pointer-events:none}
+#view-box .boxhead .bnwrap.editing .bn-count{right:14px}
+#view-box .boxhead .bn-list{flex:0 0 auto;align-self:center;width:32px;height:32px;margin:0 0 0 4px;border:0;border-radius:50%;background:#e3f6f3;color:#0f7f75;display:flex;align-items:center;justify-content:center;padding:0;box-shadow:none}
+#view-box .boxhead .bn-list svg{fill:currentColor;display:block}
+#view-box .boxhead .bn-list:hover,#view-box .boxhead .bn-list:focus-visible,#view-box .boxhead .bn-list.on{background:#cdeee9}
+#view-box .boxhead .bn-list[hidden]{display:none}
+#view-box .boxhead .bnwrap .bn-edit{border-radius:30px;padding-left:14px;padding-right:48px;text-align:left;background:#fff;box-shadow:inset 0 0 0 2px var(--sel)}
+@media (max-width:480px){
+ #view-box .boxhead .bnwrap .boxname{padding:6px 66px 6px 4px;font-size:15px}
+ #view-box .boxhead .bn-list{width:28px;height:28px;margin-left:3px}
+ #view-box .boxhead .bnwrap .bn-count{right:38px}
+ #view-box .boxhead .bnwrap.editing .bn-count{right:12px}
+}
+/* picker popover: hangs under the name pill, same width as the pill, overlays the grid (no layout shift) */
+.bpick{position:absolute;z-index:32;top:calc(100% + 6px);background:#eefaf7;border-radius:18px;box-shadow:0 12px 32px #083f3a45,inset 0 0 0 1px #cfe9e5;padding:8px;display:flex;flex-direction:column;gap:6px}
+.bpick[hidden]{display:none}
+.bp-head{display:flex;gap:6px;align-items:center}
+.bp-head input{flex:1;min-width:0;border:0;border-radius:20px;padding:8px 14px;font-size:15px;background:var(--teal2);color:#fff;outline:none}
+.bp-head input::placeholder{color:#ffffffcc}
+.bp-head input:focus{box-shadow:0 0 0 2px var(--sel)}
+.boxhead .bp-close{flex:0 0 auto;width:34px;height:34px;border:0;border-radius:50%;background:#fff;color:var(--teal3);font-size:15px;box-shadow:inset 0 0 0 1px #bfe3de}
+.bp-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:min(52vh,420px);padding:2px;-webkit-overflow-scrolling:touch}
+.boxhead .bp-row{width:100%;height:40px;border:0;border-radius:22px;background:#fff;color:var(--ink);display:flex;align-items:center;gap:10px;padding:0 14px 0 0;overflow:hidden;box-shadow:0 1px 0 #0001;text-align:left;font-size:15px;flex:0 0 auto}
+.bp-row:hover,.bp-row:focus-visible{background:#f6fdfb;outline:none;box-shadow:0 0 0 2px #bfe3de}
+.bp-row.cur{box-shadow:inset 0 0 0 2px var(--teal)}
+.bp-chip{flex:0 0 auto;width:52px;align-self:stretch;position:relative;background-size:cover;background-position:center;border-radius:22px 0 0 22px;box-shadow:inset -1px 0 0 #0001}
+.bp-check{position:absolute;inset:0;margin:auto;width:22px;height:22px;border-radius:50%;background:#3ccf5a;color:#fff;font-style:normal;font-weight:800;font-size:14px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px #0003}
+.bp-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.bp-count{flex:0 0 auto;min-width:2ch;text-align:right;color:var(--muted);font-weight:600;font-variant-numeric:tabular-nums}
+.bp-empty{text-align:center;margin:8px 0}
+@media (orientation: landscape) and (max-height: 560px){
+ #view-box .boxhead .bn-list{width:24px;height:24px}
+ #view-box .boxhead .bnwrap .boxname{padding:3px 60px 3px 2px;font-size:13px}
+ .boxhead .bp-row{height:32px;font-size:13px}
+ .bp-list{max-height:calc(100dvh - 150px)}
+}
+/* the landscape rule "#view-box .boxhead button{width:26px}" would shrink the picker rows to circles */
+#view-box .boxhead .bp-row{width:100%;height:40px}
+#view-box .boxhead .bp-close{width:34px;height:34px}
+@media (orientation: landscape) and (max-height: 560px){ #view-box .boxhead .bp-row{height:32px} }
