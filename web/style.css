@@ -1041,3 +1041,12 @@ img.hr{image-rendering:auto!important;object-fit:contain;object-position:center;
 .set-row .set-seg{display:flex;flex-direction:row;gap:0;flex:none;background:#e3f6f3;border-radius:20px;padding:3px}
 .set-row .set-seg button{border:0;background:transparent;color:var(--teal3);padding:6px 14px;border-radius:17px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .set-row .set-seg button.on{background:#fff;color:var(--teal2);box-shadow:0 1px 3px #0b6e6633}
+
+/* ---- Round 7: animated pixel sprites (Showdown GIFs) everywhere, frozen first frame in the grids; crisp, whole-number scale (--ps set by pxFit), bottom-centred ---- */
+img.pxa,img.pxs{image-rendering:pixelated!important;flex:none;pointer-events:none;-webkit-user-drag:none;
+  position:static!important;left:auto!important;top:auto!important;transform:none!important;
+  width:calc(var(--cw, 96) * var(--ps, 1) * 1px)!important;height:calc(var(--ch, 96) * var(--ps, 1) * 1px)!important;
+  max-width:none!important;max-height:none!important;object-fit:fill;align-self:flex-end}
+img.pxa.pxfit,img.pxs.pxfit{width:100%!important;height:100%!important;object-fit:contain;object-position:center bottom}
+#grid .slot, .slot, .mini .g div, .drag-ghost, .hm-rb-grid span, .ptable td.c-spr, .ptable tbody td:first-child{align-items:flex-end!important;justify-content:center!important}
+.sum-hero2 .sum-spr, .pkc-art, .hm-feat-art{align-items:flex-end!important;justify-content:center!important}

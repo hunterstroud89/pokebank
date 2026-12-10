@@ -86,3 +86,11 @@ Other targets: Thor / Linux single screen = the phone layout with D-pad focus; L
 - **Still 3D HOME renders in every grid** (Box, All view, Transfer, Pokémon List, drag ghost, home recent-box preview): PokeAPI's Pokémon HOME renders from a server-only cache (`html/sprites-home/`, gitignored; `manifest.json` maps species/form/shiny/female to a file, see `scripts/home-renders/`). Smooth rendering, `object-fit: contain`, one square frame per slot, no animation. A Pokémon without a render keeps the old static sprite.
 - **Animated Showdown models only in the big views** (pop-up card, side card, home featured Pokémon), shown at most about 1.4x their own pixel size. If the GIF is a pixel one, is missing, or is too small to look good in its frame, that view shows the HOME render instead. Calm mode and reduced motion show the HOME render everywhere. `data-k/sh/fem/role` on each `<img>` let everything swap in place.
 - **Home**: tiles are Boxes, Transfer and Pokémon List (Settings lives in the profile menu). On phone the featured Pokémon comes first, then the compact tiles, then the recent box.
+
+## Round 7
+
+- **One pixel style**: Pokémon Showdown's animated pixel GIFs (server-only `html/sprites-ani/`). They animate only in the pop-up card, side card and home featured Pokémon.
+- **Grids** (Box, All view, Transfer, List, drag ghost, recent-box preview) show the same sprite frozen on its first frame, pre-extracted to PNG (`html/sprites-ani-still/`, server only, same names incl. shinies/forms; `manifest.json` holds the first-frame canvas and visible-pixel box of each).
+- **Settings > Box sprites**: Pixel (default, frozen first frames) or 3D (the still HOME renders in `html/sprites-home/`), grids only; applied live. The round 6 `pokebank.sprites` key is removed on load.
+- Calm mode / reduced motion: frozen first frame everywhere. Fallback: GIF / first frame, then the old sprite.
+- Crisp: `image-rendering: pixelated`, whole-number scale chosen per frame so the visible Pokémon is near one target size, bottom-centred; sprites bigger than their frame stay 1x and are shrunk with `object-fit: contain`.
