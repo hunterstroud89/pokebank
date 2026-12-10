@@ -693,3 +693,7 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
 @media (max-width:600px){.boxhead .bn-edit{font-size:15px}}
 /* select mode: the select bar covers the whole top row, icon buttons included (they are taller than the select pill) */
 #box-top:has(> .selbar:not([hidden])) > .searchbar{visibility:hidden}
+/* Transfer: the game's party = "Your team" (first in the list), with a small star badge and a yellow outline */
+.boxhead.sm #sv-boxname.team{background:#fff8dc;box-shadow:inset 0 0 0 2px #f2b705;color:#7a5600}
+.team-badge{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#f5b800;color:#fff;font-size:11px;margin-right:5px;vertical-align:-3px;box-shadow:0 1px 0 #b8860b}
+@media (max-width:480px){.boxhead.sm>div{font-size:12px;padding:5px 3px}.boxhead.sm{gap:4px}.team-badge{width:15px;height:15px;font-size:9px;margin-right:3px}}

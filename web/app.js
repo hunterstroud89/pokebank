@@ -1530,7 +1530,11 @@ function renderTransfer() {
   const list = trList(), sb = trBoxList();
   if (svIdx >= sb.length) svIdx = 0;
   const svBox = sb[svIdx];
-  $('#sv-boxname').textContent = svBox ? `${svBox.name} · ${inBox(list, svBox.id).length}` : '—';
+  // the game's party is shown first and labelled "Your team" with a badge, so it isn't mistaken for a PC box named Party
+  const isTeam = !!svBox && Number(svBox.id) === -1, svEl = $('#sv-boxname');
+  const svTxt = svBox ? `${isTeam ? '<span class="team-badge" aria-hidden="true">★</span>Your team' : esc(svBox.name)} · ${inBox(list, svBox.id).length}` : '—';
+  if (svEl._h !== svTxt) { svEl.innerHTML = svTxt; svEl._h = svTxt; }
+  svEl.classList.toggle('team', isTeam); svEl.title = isTeam ? 'Your team: the Pokémon you carry with you in the game (not a PC box)' : '';
   // patch only the slots that changed (a tap only moves the highlight / check), so sprites never flash
   const fid = src => trFocus && trFocus.src === src ? trFocus.id : null;
   const svHtml = gridHtml(list, svBox, { src: 'save', selSet: trSel, focusId: fid('save'), info: true, dimFn: p => !!trWhyNot(p) });

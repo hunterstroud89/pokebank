@@ -23,6 +23,7 @@ own look. Targets: web (phone + desktop), 3DS (main next target), Thor / Linux s
 | Reorder boxes | All view. Desktop drag; touch: long-press then drag; D-pad: A on a box to pick it up, D-pad to move, A to drop, B to cancel. | One save per drop. |
 | Summary | Tap/A on a Pokémon. Sheet with tabs Info · Stats · Judge · Moves · Ribbons. | Sections below. |
 | Legality | Summary shows `Legal (PKHeX)` or `Not legal · N problems` with `What PKHeX found`. If not legal and it is a PokéBank copy: `Make legal`. | Make legal previews the changes, asks, then changes **only the PokéBank copy**. |
+| Game party | The game's party is the first entry in the game-save box list, labelled `★ Your team` with a yellow outline, so it isn't mistaken for a PC box named Party. |
 | Transfer | 1 Open a save (or pick a recent one) · 2 check the game is right (`ⓘ`, `Change`) · 3 choose Copy or Move · 4 select Pokémon on the left · 5 pick the PokéBank box on the right · 6 confirm button `Copy 3 to Box 1`. | Same six steps and words on every platform. |
 | Origin | A Pokémon shows the game it came from with that game's icon. ROM hack imports show the hack (`Pokémon Unbound`), never the game PKHeX stores them as. | Internal version value is untouched. |
 
