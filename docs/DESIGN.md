@@ -23,6 +23,7 @@ own look. Targets: web (phone + desktop), 3DS (main next target), Thor / Linux s
 | Reorder boxes | All view. Desktop drag; touch: long-press then drag; D-pad: A on a box to pick it up, D-pad to move, A to drop, B to cancel. | One save per drop. |
 | Summary | Tap/A on a Pokémon. Sheet with tabs Info · Stats · Judge · Moves · Ribbons. | Sections below. |
 | Legality | Summary shows `Legal (PKHeX)` or `Not legal · N problems` with `What PKHeX found`. If not legal and it is a PokéBank copy: `Make legal`. | Make legal previews the changes, asks, then changes **only the PokéBank copy**. |
+| Game party | The game's party is the first entry in the game-save box list, labelled `★ Your team` with a yellow outline, so it isn't mistaken for a PC box named Party. |
 | Transfer | 1 Open a save (or pick a recent one) · 2 check the game is right (`ⓘ`, `Change`) · 3 choose Copy or Move · 4 select Pokémon on the left · 5 pick the PokéBank box on the right · 6 confirm button `Copy 3 to Box 1`. | Same six steps and words on every platform. |
 | Origin | A Pokémon shows the game it came from with that game's icon. ROM hack imports show the hack (`Pokémon Unbound`), never the game PKHeX stores them as. | Internal version value is untouched. |
 
@@ -31,6 +32,9 @@ own look. Targets: web (phone + desktop), 3DS (main next target), Thor / Linux s
 - **Select bar** (`Select bar` pill): white pill with teal outline, **yellow count** on the left, `All`, `Range`, actions, `Done` on the right. Sits in the slot above the grid. Chip list and the `⋯` menu are popovers. Same bar on Boxes and Transfer.
 - **Transfer row**: one slim row: game chip (icon · game · trainer · count, `▾` = recent saves), `ⓘ` details (tag, eggs, notes, `Change`), `Open`, `Import`. `Copy | Move` switch sits in the header.
 - **Box card**: header `◀ Box name ▶`, 6×5 grid, footer with box list and count. Box wallpaper behind the grid (real wallpaper or built-in).
+- **Box name pill**: tap the name to rename it in place. It saves by itself on Enter or when the field is left; Esc cancels. The `⋯` at the end of the pill (or a long-press / right-click on the name) opens Box options: wallpaper, move, delete. A wallpaper is saved as soon as it is picked; there is no Save button.
+- **Box top row**: one slim row, like the Transfer row: `Search` · `Filter & sort` · `☑` Select (toggle, yellow while on) · `＋` menu (`Add box`, `Import .pk`). The select bar lies over this row, so select mode moves nothing. The old row under the box (Add box, Box, Select, Import .pk) is gone.
+- **Hover bubble**: only on the Transfer page, where it is larger than the slot. The Box page has none: its slot sprites are already big, and the bubble looked smaller than them. On desktop the side panel shows the card instead.
 - **Summary card** sections: hero (art, name, number, level, types, ball, origin icon + game, source tag, legality) then tabs. Wording: `Origin game`, `Source game`, `Conversion notes`, `Met`, `Stored in`.
 - **Game tile**: box art height-fit, or generated colour tile with initials.
 - **Toast**: one line, 3-6 s, for results. **Confirm**: plain question, lists exactly what will change.
@@ -60,5 +64,7 @@ Radius: pills 20-22 px, cards 16-18 px. Sprites and wallpapers scale pixelated; 
 | Box reorder | A on a box in the All view picks it up, D-pad moves it, A drops, B cancels. |
 | Game icons | Same names; art converted to small t3x tiles on the SD card; generated tiles are drawn by the app when a file is missing. |
 | Wallpapers | Bottom screen background under the grid, scaled pixel-exact. |
+| Box name pill | A on the name = rename (on-screen keyboard; saves on confirm, B cancels). X, or holding A, = Box options. `⋯` is also a D-pad stop to the right of the name. |
+| Box top row | Bottom screen top strip: Search (keyboard), `Filter & sort` (Y), Select (Select button), `＋` (Start or a `+` button) opens Add box / Import .pk. |
 
 Other targets: Thor / Linux single screen = the phone layout with D-pad focus; Linux dual screen = the 3DS layout; Android = the phone web layout natively. The wording, step order and component rules above do not change.

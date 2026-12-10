@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16b3a6">
 <title>PokéBank Home</title>
-<link rel="stylesheet" href="style.css?v=1796940000"></head>
+<link rel="stylesheet" href="style.css?v=1796970000"></head>
 <body>
 <div id="app">
   <!-- MENU -->
@@ -29,9 +29,15 @@
       <div class="seg" id="box-view-seg"><button data-view="box" class="on">Box</button><button data-view="list">List</button><button data-view="all">All</button></div>
     </header>
     <div class="topslot" id="box-top">
-      <div class="searchbar">
+      <div class="searchbar bx-top">
         <input id="box-search" type="search" placeholder="Search" autocomplete="off">
         <button class="pillbtn" id="filter-btn">Filter &amp; sort</button>
+        <button class="tr-ib bxt-ib" id="sel-toggle" title="Select Pokémon" aria-pressed="false" aria-label="Select">☑</button>
+        <button class="tr-ib bxt-ib" id="box-plus" title="Add a box or import a Pokémon file" aria-haspopup="true" aria-expanded="false" aria-label="Add">＋</button>
+        <div class="selpop selmenu bx-plusmenu" id="box-plus-menu" hidden>
+          <button id="add-box">＋ Add box</button>
+          <button id="import-btn" title="Import a Pokémon file (.pk*)">📄 Import .pk</button>
+        </div>
       </div>
       <!-- Select bar: lies exactly over the search row (same box), so turning select mode on/off moves nothing. -->
       <div class="selbar" id="selbar" hidden>
@@ -52,17 +58,11 @@
     </div>
 
     <div class="view" id="view-box">
-      <aside class="lside lside-boxes" id="lside-boxes" aria-label="Boxes"><h4>Boxes</h4><div class="lsearch"><input id="lbox-search" type="search" placeholder="Search" autocomplete="off"><button class="pillbtn" id="lfilter-btn" title="Filter &amp; sort">⚙</button></div><div id="lbox-list"></div><div class="lacts"><button data-proxy="#add-box">＋ Add</button><button data-proxy="#box-opts">✎ Box</button><button data-proxy="#sel-toggle">☑ Select</button><button data-proxy="#import-btn">⇪ Import</button></div></aside>
+      <aside class="lside lside-boxes" id="lside-boxes" aria-label="Boxes"><h4>Boxes</h4><div class="lsearch"><input id="lbox-search" type="search" placeholder="Search" autocomplete="off"><button class="pillbtn" id="lfilter-btn" title="Filter &amp; sort">⚙</button></div><div id="lbox-list"></div><div class="lacts"><button data-proxy="#add-box">＋ Add</button><button data-proxy="#box-more">⋯ Box</button><button data-proxy="#sel-toggle">☑ Select</button><button data-proxy="#import-btn">📄 Import</button></div></aside>
       <div class="boxcard" id="boxcard">
-        <div class="boxhead"><button id="prev" aria-label="Previous box">◀</button><button class="boxname" id="boxname" title="Box options">Box 1</button><button id="next" aria-label="Next box">▶</button></div>
+        <div class="boxhead"><button id="prev" aria-label="Previous box">◀</button><div class="bnwrap"><button class="boxname" id="boxname" title="Tap to rename · ⋯ or press and hold for box options">Box 1</button><input class="boxname bn-edit" id="boxname-edit" maxlength="64" autocomplete="off" aria-label="Box name" hidden><button class="bn-more" id="box-more" title="Box options (wallpaper, move, delete)" aria-label="Box options" aria-haspopup="true">⋯</button></div><button id="next" aria-label="Next box">▶</button></div>
         <div class="grid" id="grid"></div>
         <div class="boxfoot"><button id="box-jump" title="Jump to a box">▦ Boxes</button><span id="boxcount"></span></div>
-      </div>
-      <div class="box-actions">
-        <button id="add-box">＋ Add box</button>
-        <button id="box-opts">✎ Box</button>
-        <button id="sel-toggle">☑ Select</button>
-        <button id="import-btn" title="Import a Pokémon file (.pk*)">⇪ Import .pk</button>
       </div>
       <aside class="lside lside-prev" id="lside-prev" aria-label="Selected Pokémon"><div id="lprev"></div></aside>
       <input type="file" id="import-file" accept=".pk1,.pk2,.pk3,.pk4,.pk5,.pk6,.pk7,.pk8,.pk9,.pb7,.pb8,.pa8,.pa9,.ck3,.xk3,.bk4,.rk4,.ek1,.ek2,.ek3,.ek4,.ek5,.ek6,.ek7,.ek8,.ek9,.sav,.srm,.dsv,.bin,.sa1,.sa2,.main,application/octet-stream" multiple hidden>
@@ -227,8 +227,8 @@
   <div id="sheet-body"></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
-<script src="vendor/qrcode.js?v=1796940000"></script>
+<script src="vendor/qrcode.js?v=1796970000"></script>
 <div class="pk-tip" id="pk-tip" hidden></div>
-<script src="unbound.js?v=1796940000"></script>
-<script src="app.js?v=1796940000"></script>
+<script src="unbound.js?v=1796970000"></script>
+<script src="app.js?v=1796970000"></script>
 </body></html>

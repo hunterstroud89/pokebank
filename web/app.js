@@ -265,7 +265,7 @@ function pkTipShow(slotEl, p) {
 }
 document.addEventListener('mouseover', e => {
   if (!pkCanHover() || td.active) return;
-  const el = e.target.closest && e.target.closest('#grid .slot[data-id], #sv-grid .slot[data-id], #bk-grid .slot[data-id]');
+  const el = e.target.closest && e.target.closest('#sv-grid .slot[data-id], #bk-grid .slot[data-id]'); // Transfer page only: in the Box page the bubble was smaller than the slot sprite
   if (!el) return pkTipHide();
   if (pkTip.slot === el) return;
   const p = el.closest('#sv-grid') ? trList().find(q => q.id === el.dataset.id) : pkms.find(q => q.id === el.dataset.id);
@@ -305,7 +305,7 @@ function renderBoxes() {
   const hb = homeBoxes();
   if (boxIdx >= hb.length) boxIdx = Math.max(0, hb.length - 1);
   const box = hb[boxIdx];
-  $('#boxname').textContent = box ? box.name : 'No boxes';
+  if (bnEditing !== (box && String(box.id))) { bnEditing = null; bnShowInput(false); $('#boxname').textContent = box ? box.name : 'No boxes'; }
   $('#boxcard').style.background = wallOf(box);
   if (!patchGrid(box)) $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode, focusId: boxFocusId() });
   const cnt = box ? inBox(pkms, box.id).length : 0;
@@ -618,10 +618,10 @@ document.addEventListener('click', e => {
 });
 $('#sel-count').onclick = () => { if (selected.size) toggleSelPop('box', 'tray'); };
 $('#sel-more').onclick = () => toggleSelPop('box', 'more');
-function exitSelect() { selPop.box = ''; selMode = false; placing = false; selected.clear(); boxCtx.anchor = null; boxCtx.range = false; $('#sel-toggle') && ($('#sel-toggle').textContent = '☑ Select'); }
+function exitSelect() { selPop.box = ''; selMode = false; placing = false; selected.clear(); boxCtx.anchor = null; boxCtx.range = false; $('#sel-toggle').setAttribute('aria-pressed', 'false'); }
 function updateSelBar() {
   $('#selbar').hidden = !selMode;
-  $('#sel-toggle').classList.toggle('on', selMode);
+  $('#sel-toggle').classList.toggle('on', selMode); $('#sel-toggle').setAttribute('aria-pressed', selMode);
   setSelLabel($('#sel-count'), placing ? `Tap where to put ${selected.size}` : boxCtx.range ? 'Tap the last one' : `${selected.size} selected`, selected.size > 0 && !placing && !boxCtx.range);
   $('#sel-place').textContent = placing ? 'Cancel' : 'Move…';
   ['#sel-place', '#sel-more', '#sel-tobox', '#sel-release'].forEach(s => $(s).disabled = !selected.size);
@@ -680,25 +680,23 @@ function boxOptions() {
   const count = inBox(pkms, box.id).length;
   const cur = (meta.boxes[box.id] || {}).wall || 'teal';
   openSheet(`<h3>Box options</h3>
-    <label class="fld">Name <input id="bo-name" maxlength="64" value="${esc(box.name)}"></label>
     <div class="fld">Wallpaper</div>
     <div class="walls">${Object.entries(WALLS).map(([k, [n, bg]]) => `<button data-wall="${k}" class="${k === cur ? 'on' : ''}" style="background:${bg}" title="${n}"><span>${n}</span></button>`).join('')}</div>
     <div id="bo-real"></div>
     <div class="row2"><button id="bo-left" ${boxIdx === 0 ? 'disabled' : ''}>◀ Move left</button><button id="bo-right" ${boxIdx === hb.length - 1 ? 'disabled' : ''}>Move right ▶</button></div>
-    <div class="row2"><button id="bo-save" class="primary">Save</button><button id="bo-del" class="danger" ${count || hb.length < 2 ? 'disabled' : ''}>Delete box</button></div>
+    <div class="row2"><button id="bo-del" class="danger" ${count || hb.length < 2 ? 'disabled' : ''}>Delete box</button></div>
     <p class="muted${count ? ' warn' : ''}" id="bo-del-note">${esc(boxDeleteNote(count, hb.length))}</p>`);
   let wall = cur;
   // one delegated handler, so the real-wallpaper buttons added later work too
-  $('#sheet-body').onclick = e => { const b = e.target.closest('.walls button'); if (!b) return; wall = b.dataset.wall; $$('#sheet-body .walls button').forEach(x => x.classList.toggle('on', x === b)); $('#boxcard').style.background = wallCss(wall); };
-  loadRealWalls().then(list => { const h = $('#bo-real'); if (list && h && h.isConnected) h.innerHTML = realWallsHtml(list, wall); });
-  $('#bo-save').onclick = async () => {
-    try {
-      const nm2 = $('#bo-name').value.trim();
-      if (nm2 && nm2 !== box.name) await updateBox(box, { boxName: nm2 });
-      if (wall !== cur) { meta.boxes[box.id] = { ...(meta.boxes[box.id] || {}), wall }; await saveMeta(); }
-      closeSheet(); await load(); toast('Box saved');
-    } catch (e) { toast('Save failed: ' + e.message, 5000); }
+  // wallpaper autosaves as soon as it is picked (no Save button)
+  $('#sheet-body').onclick = async e => {
+    const b = e.target.closest('.walls button'); if (!b) return;
+    wall = b.dataset.wall; $$('#sheet-body .walls button').forEach(x => x.classList.toggle('on', x === b)); $('#boxcard').style.background = wallCss(wall);
+    if (wall === ((meta.boxes[box.id] || {}).wall || 'teal')) return;
+    try { meta.boxes[box.id] = { ...(meta.boxes[box.id] || {}), wall }; await saveMeta(); toast('Wallpaper saved'); }
+    catch (err) { toast('Wallpaper not saved: ' + err.message, 5000); }
   };
+  loadRealWalls().then(list => { const h = $('#bo-real'); if (list && h && h.isConnected) h.innerHTML = realWallsHtml(list, wall); });
   const move = async d => {
     const other = hb[boxIdx + d];
     try { await updateBox(box, { order: d < 0 ? other.order - 1 : other.order + 1 }); boxIdx += d; closeSheet(); await load(); toast('Box moved'); }
@@ -733,8 +731,54 @@ function boxOptions() {
   };
 }
 $('#add-box').onclick = addBox;
-$('#box-opts').onclick = boxOptions;
-$('#boxname').onclick = boxOptions;
+/* Box name pill: tap to rename in place (autosaves on Enter / leaving the field, Esc cancels). The ⋯ at the end of the pill,
+   or a long-press / right-click on the name, opens Box options (wallpaper, move, delete). Nothing is saved with a button. */
+let bnEditing = null, bnPress = null, bnLongFired = false;
+function bnShowInput(on) {
+  $('#boxname').hidden = on; $('#boxname-edit').hidden = !on; $('#box-more').hidden = on;
+}
+function bnStart() {
+  const box = homeBoxes()[boxIdx]; if (!box || bnEditing) return;
+  bnEditing = String(box.id);
+  const inp = $('#boxname-edit'); inp.value = box.name; bnShowInput(true);
+  inp.focus(); inp.select();
+}
+async function bnEnd(save) {
+  if (!bnEditing) return;
+  const id = bnEditing; bnEditing = null;
+  const inp = $('#boxname-edit'), name = inp.value.trim();
+  bnShowInput(false);
+  const box = homeBoxes().find(b => String(b.id) === id);
+  $('#boxname').textContent = box ? box.name : 'No boxes';
+  if (!save || !box || !name || name === box.name) return;
+  $('#boxname').textContent = name.slice(0, 64); // show it straight away, then save
+  try { await updateBox(box, { boxName: name.slice(0, 64) }); await load(); }
+  catch (e) { $('#boxname').textContent = box.name; toast('Rename failed: ' + e.message, 5000); }
+}
+$('#boxname').onclick = () => { if (bnLongFired) { bnLongFired = false; return; } bnStart(); };
+$('#boxname').addEventListener('keydown', e => { if (e.key === 'F2') { e.preventDefault(); bnStart(); } });
+$('#boxname').addEventListener('contextmenu', e => { e.preventDefault(); boxOptions(); });
+$('#boxname').addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') return;
+  bnLongFired = false; clearTimeout(bnPress); bnPress = setTimeout(() => { bnPress = null; bnLongFired = true; boxOptions(); if (navigator.vibrate) try { navigator.vibrate(12); } catch {} }, 500);
+}, { passive: true });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(t => $('#boxname').addEventListener(t, () => { clearTimeout(bnPress); bnPress = null; }, { passive: true }));
+$('#box-more').onclick = boxOptions;
+$('#boxname-edit').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); bnEnd(true); $('#boxname').focus(); }
+  else if (e.key === 'Escape') { e.preventDefault(); bnEnd(false); $('#boxname').focus(); }
+});
+$('#boxname-edit').addEventListener('blur', () => bnEnd(true));
+
+/* ＋ menu in the top row: Add box, Import .pk (popover, so nothing moves) */
+function bxPlus(open) {
+  const m = $('#box-plus-menu'); m.hidden = !open; $('#box-plus').setAttribute('aria-expanded', open);
+  $('#box-plus').classList.toggle('on', open);
+}
+$('#box-plus').onclick = e => { e.stopPropagation(); bxPlus($('#box-plus-menu').hidden); };
+$('#box-plus-menu').addEventListener('click', () => bxPlus(false));
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#box-plus, #box-plus-menu')) bxPlus(false); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#box-plus-menu').hidden) { bxPlus(false); $('#box-plus').focus(); } });
 
 /* box jump list (Home: tap the box to pick another box) */
 function boxJump() {
@@ -828,7 +872,7 @@ function renderLandPanels() {
 function renderLandPreview() {
   const p = lprevId && pkms.find(x => x.id === lprevId);
   pkPanel($('#lprev'), p, { actions: p ? [{ id: 'sum', label: 'Summary', fn: () => openSummary(p) }] : [],
-    empty: 'Click a Pokémon to see it here.<br><small>Hover for a bigger picture. Long-press or drag to move it.</small>' });
+    empty: 'Click a Pokémon to see it here.<br><small>Long-press or drag to move it.</small>' });
 }
 panelMQ.addEventListener && panelMQ.addEventListener('change', () => renderBoxes());
 landMQ.addEventListener && landMQ.addEventListener('change', () => renderBoxes());
@@ -1185,7 +1229,7 @@ async function openHackSave(f, bytes) {
     isNicknamed: !!m.nickname && m.nickname.toLowerCase() !== nm('species', m.species).slice(0, 10).toLowerCase(),
     blocked: m.blocked, hack: m, hackGame: sv.game }));
   hackSaves[id] = { id, hack: 'unbound', gameLabel: sv.game, tagName: 'Unbound', trainerName: sv.trainer.name, file: f.name,
-    boxes: sv.boxes.map(b => ({ id: String(b.id), name: b.name, slotCount: b.slotCount })), list, flagCount: sv.mons.filter(m => m.flags.length).length };
+    boxes: sv.boxes.map(b => ({ id: String(b.id), name: b.name, slotCount: b.slotCount })).sort((a, b) => (Number(a.id) === -1 ? -1 : 0) - (Number(b.id) === -1 ? -1 : 0)), list, flagCount: sv.mons.filter(m => m.flags.length).length };
   return { id, count: list.length, blocked: list.filter(p => p.blocked).length };
 }
 async function importSaves(files) {
@@ -1325,7 +1369,7 @@ const srcVerb = t => t.mode === 'transfer' ? 'Transferred' : 'Copied';
 
 /* ---------- transfer ---------- */
 function saveBoxes(list) {
-  const ids = [...new Set(list.map(p => p.boxId))].sort((a, b) => (a < 0) - (b < 0) || a - b);
+  const ids = [...new Set(list.map(p => p.boxId))].sort((a, b) => (a === -1 ? -1 : 0) - (b === -1 ? -1 : 0) || (a < 0) - (b < 0) || a - b);
   return ids.map(id => ({ id: String(id), name: id === -1 ? 'Party' : id < 0 ? 'Special ' + id : 'Box ' + (id + 1), slotCount: id === -1 ? 6 : 30 }));
 }
 function srcGameName() { return trGame === OTHER_GAME ? trGameOther.trim() : trGame; }
@@ -1486,7 +1530,11 @@ function renderTransfer() {
   const list = trList(), sb = trBoxList();
   if (svIdx >= sb.length) svIdx = 0;
   const svBox = sb[svIdx];
-  $('#sv-boxname').textContent = svBox ? `${svBox.name} · ${inBox(list, svBox.id).length}` : '—';
+  // the game's party is shown first and labelled "Your team" with a badge, so it isn't mistaken for a PC box named Party
+  const isTeam = !!svBox && Number(svBox.id) === -1, svEl = $('#sv-boxname');
+  const svTxt = svBox ? `${isTeam ? '<span class="team-badge" aria-hidden="true">★</span>Your team' : esc(svBox.name)} · ${inBox(list, svBox.id).length}` : '—';
+  if (svEl._h !== svTxt) { svEl.innerHTML = svTxt; svEl._h = svTxt; }
+  svEl.classList.toggle('team', isTeam); svEl.title = isTeam ? 'Your team: the Pokémon you carry with you in the game (not a PC box)' : '';
   // patch only the slots that changed (a tap only moves the highlight / check), so sprites never flash
   const fid = src => trFocus && trFocus.src === src ? trFocus.id : null;
   const svHtml = gridHtml(list, svBox, { src: 'save', selSet: trSel, focusId: fid('save'), info: true, dimFn: p => !!trWhyNot(p) });
