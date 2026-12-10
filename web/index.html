@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16b3a6">
 <title>PokéBank Home</title>
-<link rel="stylesheet" href="style.css?v=1796880633"></head>
+<link rel="stylesheet" href="style.css?v=1796883775"></head>
 <body>
 <div id="app">
   <!-- MENU -->
@@ -44,10 +44,10 @@
         <button id="add-box">＋ Add box</button>
         <button id="box-opts">✎ Box</button>
         <button id="sel-toggle">☑ Select</button>
-        <button id="import-btn">⇪ Import</button>
+        <button id="import-btn" title="Import a Pokémon file (.pk*)">⇪ Import .pk</button>
       </div>
       <aside class="lside lside-prev" id="lside-prev" aria-label="Selected Pokémon"><div id="lprev"></div></aside>
-      <input type="file" id="import-file" accept=".sav,.srm,.dsv,.bin,.sa1,.sa2,.main,application/octet-stream,.pk1,.pk2,.pk3,.pk4,.pk5,.pk6,.pk7,.pk8,.pk9,.pb7,.pb8,.pa8,.pa9,.ck3,.xk3,.bk4,.rk4,.ek1,.ek2,.ek3,.ek4,.ek5,.ek6,.ek7,.ek8,.ek9" multiple hidden>
+      <input type="file" id="import-file" accept=".pk1,.pk2,.pk3,.pk4,.pk5,.pk6,.pk7,.pk8,.pk9,.pb7,.pb8,.pa8,.pa9,.ck3,.xk3,.bk4,.rk4,.ek1,.ek2,.ek3,.ek4,.ek5,.ek6,.ek7,.ek8,.ek9,.sav,.srm,.dsv,.bin,.sa1,.sa2,.main,application/octet-stream" multiple hidden>
     </div>
     <div class="view" id="view-list" hidden><div class="tablewrap"><table class="ptable" id="ptable"></table></div></div>
     <div class="view" id="view-all" hidden><div class="allboxes" id="allboxes"></div></div>
@@ -84,7 +84,9 @@
     </div>
     <div class="tr-wrap">
       <div class="tr-side">
-        <select id="tr-save" class="side-title"></select>
+        <div class="tr-openrow"><button class="tr-open" id="tr-open">📂 Open a save</button><select id="tr-save" class="side-title"></select></div>
+        <input type="file" id="tr-open-file" accept=".sav,.srm,.dsv,.bin,.sa1,.sa2,.main,application/octet-stream" multiple hidden>
+        <div class="tr-empty" id="tr-empty" hidden>No game save open yet. Tap <b>Open a save</b> to load one (official saves or Pokémon Unbound).</div>
         <div class="boxhead sm"><button id="sv-prev">◀</button><div id="sv-boxname">—</div><button id="sv-next">▶</button></div>
         <div class="grid sm" id="sv-grid"></div>
       </div>
@@ -185,6 +187,7 @@
   <div id="sheet-body"></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
-<script src="vendor/qrcode.js?v=1796880633"></script>
-<script src="app.js?v=1796880633"></script>
+<script src="vendor/qrcode.js?v=1796883775"></script>
+<script src="unbound.js?v=1796883775"></script>
+<script src="app.js?v=1796883775"></script>
 </body></html>
