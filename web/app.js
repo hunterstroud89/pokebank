@@ -26,6 +26,7 @@ const WALLS = {
 
 let names = null, banks = [], boxes = [], pkms = [], makerInfo = {}, saves = {}, savePkms = {}, meta = { boxes: {} };
 let trMode = 'copy', trGame = '', trGameOther = '', trGameFor = null;
+let hackSaves = {}; // ROM hack saves read in the browser (never uploaded to PKVault): id -> { id, trainerName, hack, gameLabel, boxes, list }
 let boxIdx = 0, boxView = 'box', svIdx = 0, bkIdx = 0, trSave = null, trPick = null, dexMode = 'all', sumTab = 'info';
 let selMode = false, placing = false, selected = new Set();
 const filt = { type: '', shiny: '', game: '', ball: '', gender: '', gmax: false, alpha: false, lvMin: '', lvMax: '', src: '' };
@@ -98,7 +99,7 @@ async function load() {
     for (const id of Object.keys(saves)) {
       try { savePkms[id] = await api(`api/vault/storage/save/${id}/pkm`); } catch { savePkms[id] = []; }
     }
-    if (!trSave || !saves[trSave]) trSave = Object.keys(saves)[0] || null;
+    if (!trSave || !(saves[trSave] || hackSaves[trSave])) trSave = Object.keys(saves)[0] || Object.keys(hackSaves)[0] || null;
     const shinies = pkms.filter(p => p.isShiny).length;
     $('#menu-status').textContent = `PKVault connected · ${pkms.length} in Bank · ${Object.keys(saves).length} save(s)`;
     $('#menu-count').textContent = `${pkms.length} stored`;
@@ -157,7 +158,7 @@ function gridHtml(list, box, opts = {}) {
   let out = '';
   for (let i = 0; i < Math.max(n, 30); i++) {
     const p = here.find(x => x.boxSlot === i) || null;
-    const dim = p && opts.filter && !matches(p);
+    const dim = p && ((opts.filter && !matches(p)) || !!p.blocked);
     out += slotHtml(p, { ...opts, slot: i, dim, sel: p && (opts.selSet ? opts.selSet.has(p.id) : opts.selectedId === p.id), pick: p && trPick && trPick.p.id === p.id && trPick.src === opts.src });
   }
   return out;
@@ -207,23 +208,29 @@ function slotCore(el) { // what the slot shows, ignoring runtime-only attributes
   const i = el.querySelector('img');
   return [el.dataset.id || '', el.dataset.slot, i ? i.getAttribute('src') : '', el.getAttribute('draggable'), el.querySelector('.shiny') ? 1 : 0, (el.querySelector('.mk') || {}).textContent || ''].join('|');
 }
-function patchGrid(box) {
-  const hb = homeBoxes();
-  if (!box || hb[boxIdx] !== box) return false;
-  const els = $$('#grid .slot');
+/* Patch the slots of a grid element to match new grid HTML: unchanged slots keep their element and <img>,
+   only state classes are synced. onNew(el) binds a slot element that had to be replaced. Returns false when
+   the grid has a different number of slots (caller does a full redraw). */
+function patchSlots(grid, html, onNew) {
+  const els = [...grid.querySelectorAll('.slot')];
   const tpl = document.createElement('template');
-  tpl.innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode });
+  tpl.innerHTML = html;
   const want = [...tpl.content.children];
-  if (els.length !== want.length) return false;
+  if (!els.length || els.length !== want.length) return false;
   want.forEach((w, i) => {
     const el = els[i];
     if (slotCore(el) === slotCore(w)) { SLOT_STATE.forEach(c => el.classList.toggle(c, w.classList.contains(c))); return; }
     const oi = el.querySelector('img'), wi = w.querySelector('img');
     if (oi && wi && oi.getAttribute('src') === wi.getAttribute('src')) wi.replaceWith(oi); // keep the loaded sprite
     el.replaceWith(w);
-    bindSlot(w, box);
+    if (onNew) onNew(w);
   });
   return true;
+}
+function patchGrid(box) {
+  const hb = homeBoxes();
+  if (!box || hb[boxIdx] !== box) return false;
+  return patchSlots($('#grid'), gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode }), w => bindSlot(w, box));
 }
 function refreshAfterMove(targetBox) {
   const hb = homeBoxes(), shown = hb[boxIdx];
@@ -296,8 +303,10 @@ async function moveMany(ids, box, startSlot, allowSwap) {
   if (slots.length < ids.length) for (let s = 0; slots.length < ids.length && s < startSlot; s++) if (!used.has(s)) slots.push(s);
   if (slots.length < ids.length) return toast(`Not enough free slots in ${box.name}`);
   const body = { pkmIds: ids, sourceSaveId: null, targetSaveId: null, targetBoxId: String(box.id), targetBoxSlots: slots, attached: false };
+  // no toast for a move or swap inside the box on screen; only say where it went when it changed box
+  const otherBox = ids.some(id => { const q = pkms.find(p => p.id === id); return q && String(q.boxId) !== String(box.id); });
   const local = applyLocalMove(ids, box, slots, allowSwap);
-  toast(ids.length > 1 ? `Moved ${ids.length} Pokémon to ${box.name}` : `Moved to ${box.name}`);
+  if (otherBox) toast(ids.length > 1 ? `Moved ${ids.length} Pokémon to ${box.name}` : `Moved to ${box.name}`);
   exitSelect();
   if (local) refreshAfterMove(box); else await load();
   syncMove(body);
@@ -754,7 +763,7 @@ function openSummary(p) {
      <div>${types.map(typeChip).join('')}</div>
      <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${esc(gameName(p.version))} ${origin ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
      ${srcTagOf(p) ? `<div style="margin-top:6px"><span class="srctag" title="Source game">★ ${esc(srcTagOf(p).game)}</span> <span class="sum-sub">${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}</span></div>` : ''}
-     ${m ? `<div style="margin-top:6px"><span class="legal ${m.legal ? 'y' : 'n'}">${m.legal ? 'Legal (PKHeX)' : 'Not legal'}</span></div>` : ''}
+     ${srcTagOf(p) && srcTagOf(p).hack ? `<div style="margin-top:6px"><span class="legal nc" title="PKHeX has no rules for ROM hacks">Legality not checked (ROM hack)</span></div>` : m ? `<div style="margin-top:6px"><span class="legal ${m.legal ? 'y' : 'n'}">${m.legal ? 'Legal (PKHeX)' : 'Not legal'}</span></div>` : ''}
     </div></div>
    <div class="tabs"><button data-tab="info">Info</button><button data-tab="stats">Stats</button><button data-tab="judge">Judge</button><button data-tab="moves">Moves</button><button data-tab="ribbons">Ribbons</button></div>
    <div data-pane="info"><dl>
@@ -763,6 +772,8 @@ function openSummary(p) {
      <dt>Held item</dt><dd>${p.heldItem ? esc(nm('items', p.heldItem)) : 'None'}</dd>
      <dt>OT / ID</dt><dd>${esc(p.originTrainerName)} / ${p.tid ?? ''}</dd>
      ${srcTagOf(p) ? `<dt>Source game</dt><dd>${esc(srcTagOf(p).game)} · ${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}${srcTagOf(p).from ? ' from ' + esc(srcTagOf(p).from) : ''}</dd>` : ''}
+     ${srcTagOf(p) && srcTagOf(p).hack ? `<dt>Legality</dt><dd>Not checked (${esc(srcTagOf(p).hack)} is a ROM hack)</dd>` : ''}
+     ${srcTagOf(p) && (srcTagOf(p).notes || []).length ? `<dt>Conversion notes</dt><dd>${srcTagOf(p).notes.map(esc).join('<br>')}</dd>` : ''}
      <dt>Origin game</dt><dd>${esc(gameName(p.version))} (Gen ${p.generation})</dd>
      <dt>Origin mark</dt><dd>${origin ? `${esc(origin[0])} ${esc(origin[1])}` : 'None'}</dd>
      <dt>Met</dt><dd>${esc(p.originMetLocation || (m && m.metLocation) || '—')}${p.originMetLevel ? ' at Lv. ' + p.originMetLevel : ''}</dd>
@@ -842,9 +853,40 @@ $('#import-btn').onclick = () => $('#import-file').click();
 /* Save files (.sav .srm .dsv, 3DS "main", ...) go into the Copy / Transfer flow; single Pokémon files (.pk*, under 1 KB) import as before. */
 const isSaveFile = f => f.size >= 16384;
 const HACK_SAVE = /unbound|radical\s*red|cfru|emerald\s*imperium|rom\s*hack/i;
+/* ROM hack saves are recognised by their contents (signature + size), never by file name, and are read in the
+   browser; they are never uploaded to PKVault, whose stock PKHeX would misread a CFRU hack as FireRed. */
+let ubData = null;
+async function openHackSave(f, bytes) {
+  if (!ubData) ubData = await api('unbound-data.json');
+  const sv = Unbound.parse(bytes, ubData);
+  const id = 'hack:unbound:' + sv.trainer.tid + ':' + sv.trainer.sid + ':' + f.name;
+  const list = sv.mons.map(m => ({
+    id: `${id}:${m.boxId}:${m.boxSlot}`, boxId: m.boxId, boxSlot: m.boxSlot, species: m.species, form: m.form, level: m.level,
+    isShiny: m.isShiny, gender: m.gender, pid: m.pid, tid: m.tid, sid: m.sid, nickname: m.nickname,
+    isNicknamed: !!m.nickname && m.nickname.toLowerCase() !== nm('species', m.species).slice(0, 10).toLowerCase(),
+    blocked: m.blocked, hack: m, hackGame: sv.game }));
+  hackSaves[id] = { id, hack: 'unbound', gameLabel: sv.game, tagName: 'Unbound', trainerName: sv.trainer.name, file: f.name,
+    boxes: sv.boxes.map(b => ({ id: String(b.id), name: b.name, slotCount: b.slotCount })), list, flagCount: sv.mons.filter(m => m.flags.length).length };
+  return { id, count: list.length, blocked: list.filter(p => p.blocked).length };
+}
 async function importSaves(files) {
-  const hack = files.find(f => HACK_SAVE.test(f.name));
-  if (hack) { toast(`${hack.name} looks like a ROM hack save. Hack saves aren't supported yet (they would be misread as the base game), so it was not uploaded.`, 8000); return; }
+  const official = [];
+  for (const f of files) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    if (Unbound.isUnbound(bytes)) {
+      try {
+        const r = await openHackSave(f, bytes);
+        trSave = r.id; trMode = 'copy'; trGameFor = null; trPick = null; svIdx = 0;
+        show('transfer');
+        toast(`Pokémon Unbound save read: ${r.count} Pokémon${r.blocked ? ` (${r.blocked} can't be copied, e.g. eggs)` : ''}. Copy only; the save is never changed.`, 7000);
+      } catch (err) { toast(`Could not read ${f.name} as a Pokémon Unbound save: ${err.message}`, 8000); }
+      continue;
+    }
+    if (Unbound.looksCfru(bytes) || HACK_SAVE.test(f.name)) { toast(`${f.name} looks like a ROM hack save PokéBank can't read yet (only Pokémon Unbound so far). It was not uploaded, since it would be misread as the base game.`, 8000); continue; }
+    official.push(f);
+  }
+  if (!official.length) return;
+  files = official;
   toast(`Loading ${files.length > 1 ? files.length + ' saves' : files[0].name}…`, 20000);
   try {
     await moveQueue;
@@ -915,6 +957,7 @@ function renderStats() {
    Pokémon, so moving it between boxes, swapping or reloading keeps the tag. If an id is ever lost, the
    Pokémon is matched again by PID + OT + species. */
 const SOURCE_GAMES = ['Red', 'Blue', 'Yellow', 'Gold', 'Silver', 'Crystal', 'Ruby', 'Sapphire', 'Emerald', 'FireRed', 'LeafGreen', 'Colosseum', 'XD', 'Diamond', 'Pearl', 'Platinum', 'HeartGold', 'SoulSilver', 'Black', 'White', 'Black 2', 'White 2', 'X', 'Y', 'Omega Ruby', 'Alpha Sapphire', 'Sun', 'Moon', 'Ultra Sun', 'Ultra Moon', "Let's Go, Pikachu!", "Let's Go, Eevee!", 'Sword', 'Shield', 'Brilliant Diamond', 'Shining Pearl', 'Legends: Arceus', 'Scarlet', 'Violet', 'Legends: Z-A'];
+const HACK_GAMES = ['Unbound']; // ROM hacks PokéBank can read
 const OTHER_GAME = 'Other…';
 const srcTags = () => (meta.src = meta.src || {});
 function srcTagOf(p) {
@@ -932,44 +975,56 @@ function saveBoxes(list) {
   return ids.map(id => ({ id: String(id), name: id === -1 ? 'Party' : id < 0 ? 'Special ' + id : 'Box ' + (id + 1), slotCount: id === -1 ? 6 : 30 }));
 }
 function srcGameName() { return trGame === OTHER_GAME ? trGameOther.trim() : trGame; }
+const trSaveObj = () => saves[trSave] || hackSaves[trSave] || null;
+const trList = () => hackSaves[trSave] ? hackSaves[trSave].list : (savePkms[trSave] || []);
+const trBoxList = () => hackSaves[trSave] ? hackSaves[trSave].boxes : saveBoxes(trList());
+const saveLabel = s => s.hack ? s.gameLabel : gameName(s.displayedVersion ?? s.version);
 function renderTrOptions() {
-  const s = saves[trSave];
+  const s = trSaveObj();
+  if (s && s.hack) trMode = 'copy'; // hack saves are read-only: Copy only
   if (trGameFor !== trSave) { // new save picked: start from its game
     trGameFor = trSave;
-    const g = s ? gameName(s.displayedVersion ?? s.version) : '';
-    trGame = SOURCE_GAMES.includes(g) ? g : OTHER_GAME; trGameOther = SOURCE_GAMES.includes(g) ? '' : (g && !/^Game \d+$/.test(g) ? g : '');
+    const g = s ? (s.hack ? s.tagName : gameName(s.displayedVersion ?? s.version)) : '';
+    const known = SOURCE_GAMES.includes(g) || HACK_GAMES.includes(g);
+    trGame = known ? g : OTHER_GAME; trGameOther = known ? '' : (g && !/^Game \d+$/.test(g) ? g : '');
   }
   const gs = $('#tr-game');
-  if (!gs.options.length) gs.innerHTML = SOURCE_GAMES.concat(OTHER_GAME).map(g => `<option value="${esc(g)}">${esc(g === OTHER_GAME ? 'Other (type a name)…' : g)}</option>`).join('');
+  if (!gs.options.length) gs.innerHTML = SOURCE_GAMES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')
+    + `<optgroup label="ROM hacks">${HACK_GAMES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')}</optgroup>`
+    + `<option value="${esc(OTHER_GAME)}">Other (type a name)…</option>`;
   gs.value = trGame;
   const oi = $('#tr-game-other'); oi.hidden = trGame !== OTHER_GAME; if (oi.value !== trGameOther) oi.value = trGameOther;
-  $$('#tr-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === trMode));
-  $('#tr-explain').innerHTML = trMode === 'copy'
+  $$('#tr-mode button').forEach(b => { b.classList.toggle('on', b.dataset.mode === trMode); b.disabled = !!(s && s.hack) && b.dataset.mode === 'transfer'; });
+  $('#tr-explain').innerHTML = s && s.hack
+    ? `<b>Copy only.</b> PokéBank can read ${esc(s.gameLabel)} saves but can't write them back, so Transfer is off. The save is never changed. Legality isn't checked for ROM hacks.${s.flagCount ? ` <span class="muted">${s.flagCount} Pokémon ${s.flagCount === 1 ? 'has' : 'have'} something with no standard equivalent; it's listed on their summary after copying.</span>` : ''}`
+    : trMode === 'copy'
     ? '<b>Copy</b> puts a copy in PokéBank. The game save is <b>never changed</b>, so your emulator or console keeps its own save.'
     : '<b>Transfer</b> moves the Pokémon out of the game save and into PokéBank, like real Pokémon HOME. Only PokéBank\'s copy of the save changes; you put the edited save back yourself.';
 }
-$$('#tr-mode button').forEach(b => b.onclick = () => { trMode = b.dataset.mode; trPick = null; renderTransfer(); });
+$$('#tr-mode button').forEach(b => b.onclick = () => { if (b.disabled) return; trMode = b.dataset.mode; trPick = null; renderTransfer(); });
 $('#tr-game').onchange = e => { trGame = e.target.value; renderTransfer(); if (trGame === OTHER_GAME) $('#tr-game-other').focus(); };
 $('#tr-game-other').oninput = e => { trGameOther = e.target.value; };
 function renderTransfer() {
   renderTrOptions();
   const sel = $('#tr-save');
-  sel.innerHTML = Object.values(saves).map(s => `<option value="${s.id}">${esc(s.trainerName)} · ${esc(gameName(s.displayedVersion ?? s.version))}</option>`).join('') || '<option>No save loaded</option>';
+  const opts = [...Object.values(saves), ...Object.values(hackSaves)].map(s => `<option value="${esc(s.id)}">${esc(s.trainerName)} · ${esc(saveLabel(s))}</option>`).join('') || '<option>No save loaded</option>';
+  if (sel.innerHTML !== opts) sel.innerHTML = opts;
   if (trSave) sel.value = trSave;
-  const list = savePkms[trSave] || [];
-  const sb = saveBoxes(list);
+  const list = trList();
+  const sb = trBoxList();
   if (svIdx >= sb.length) svIdx = 0;
   const svBox = sb[svIdx];
   $('#sv-boxname').textContent = svBox ? `${svBox.name} · ${inBox(list, svBox.id).length}` : '—';
-  $('#sv-grid').innerHTML = gridHtml(list, svBox, { src: 'save' });
+  // patch only the slots that changed (a tap only moves the highlight), so sprites don't flash
+  const svHtml = gridHtml(list, svBox, { src: 'save' }), bkHtmlFor = b => gridHtml(pkms, b, { src: 'bank' });
+  if (!patchSlots($('#sv-grid'), svHtml)) $('#sv-grid').innerHTML = svHtml;
   const hb = homeBoxes();
   if (bkIdx >= hb.length) bkIdx = 0;
   const bkBox = hb[bkIdx];
   $('#bk-boxname').textContent = bkBox ? `${bkBox.name} · ${inBox(pkms, bkBox.id).length}` : '—';
-  $('#bk-grid').innerHTML = gridHtml(pkms, bkBox, { src: 'bank' });
-  $$('#bk-grid').forEach(g => g.parentElement.style.background = wallOf(bkBox));
-  $$('#sv-grid .slot[data-id]').forEach(el => el.onclick = () => pickTransfer(list.find(p => p.id === el.dataset.id), 'save'));
-  $$('#bk-grid .slot[data-id]').forEach(el => el.onclick = () => pickTransfer(pkms.find(p => p.id === el.dataset.id), 'bank'));
+  const bkHtml = bkHtmlFor(bkBox);
+  if (!patchSlots($('#bk-grid'), bkHtml)) $('#bk-grid').innerHTML = bkHtml;
+  const wall = wallOf(bkBox); if ($('#bk-grid').parentElement.style.background !== wall) $('#bk-grid').parentElement.style.background = wall;
   $('#to-bank').disabled = !(trPick && trPick.src === 'save');
   $('#to-game').disabled = !(trMode === 'transfer' && trPick && trPick.src === 'bank');
   const arrow = trPick ? (trPick.src === 'save' ? $('#to-bank') : $('#to-game')) : null;
@@ -980,14 +1035,17 @@ function renderTransfer() {
     : (trMode === 'copy' ? 'Tap a Pokémon in the game, then tap the glowing arrow (or the Copy button). The game save is not changed.' : 'Tap a Pokémon on either side, then tap the glowing arrow (or the Move button) to send it to the box shown on the other side.');
   if ($('#tr-go')) $('#tr-go').onclick = () => doTransfer(trPick.src === 'save' ? 'bank' : 'game');
 }
+// one delegated tap handler per grid (set once), so patched slots never need re-binding
+$('#sv-grid').onclick = e => { const el = e.target.closest('.slot[data-id]'); if (el) pickTransfer(trList().find(p => p.id === el.dataset.id), 'save'); };
+$('#bk-grid').onclick = e => { const el = e.target.closest('.slot[data-id]'); if (el) pickTransfer(pkms.find(p => p.id === el.dataset.id), 'bank'); };
 function pickTransfer(p, src) {
   if (!p) return;
   trPick = (trPick && trPick.p.id === p.id) ? null : { p, src };
   renderTransfer();
 }
 const step = (i, n, d) => n ? (i + d + n) % n : 0;
-$('#sv-prev').onclick = () => { svIdx = step(svIdx, saveBoxes(savePkms[trSave] || []).length, -1); renderTransfer(); };
-$('#sv-next').onclick = () => { svIdx = step(svIdx, saveBoxes(savePkms[trSave] || []).length, 1); renderTransfer(); };
+$('#sv-prev').onclick = () => { svIdx = step(svIdx, trBoxList().length, -1); renderTransfer(); };
+$('#sv-next').onclick = () => { svIdx = step(svIdx, trBoxList().length, 1); renderTransfer(); };
 $('#bk-prev').onclick = () => { bkIdx = step(bkIdx, homeBoxes().length, -1); renderTransfer(); };
 $('#bk-next').onclick = () => { bkIdx = step(bkIdx, homeBoxes().length, 1); renderTransfer(); };
 $('#tr-save').onchange = e => { trSave = e.target.value; svIdx = 0; trPick = null; renderTransfer(); };
@@ -1008,12 +1066,15 @@ async function importToBank(p, copy) {
   if (!box) return toast('No PokéBank box to put it in');
   const slot = freeSlot(pkms, box.id, box.slotCount || 30);
   if (slot < 0) return toast('That Bank box is full');
+  if (p.blocked) return toast(p.blocked, 5000);
+  if (p.hack && !copy) return toast('ROM hack saves are Copy only');
   if (copy ? p.canMoveAttachedToMain === false : p.canMoveToMain === false) return toast(`${spName(p)} can't be ${copy ? 'copied' : 'moved'} out of this save (egg or shadow Pokémon)`, 4500);
   const dup = pkms.find(q => !q.isExternal && q.species === p.species && q.pid === p.pid && q.tid === p.tid && q.sid === p.sid);
   if (dup && !confirm(`${spName(p)} looks like one you already have in PokéBank (same Pokémon, same trainer ID${srcTagOf(dup) ? ', from ' + srcTagOf(dup).game : ''}). ${copy ? 'Copy' : 'Transfer'} it again anyway?`)) return;
   await moveQueue; // let any box moves finish saving first
   const before = new Set(pkms.map(q => q.id));
-  const from = (saves[trSave] || {}).trainerName || '';
+  const from = (trSaveObj() || {}).trainerName || '';
+  if (p.hack) return importHackToBank(p, box, game, from, before);
   await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: [p.id], sourceSaveId: Number(trSave), targetSaveId: null, targetBoxId: String(box.id), targetBoxSlots: [slot], attached: copy }));
   const fresh = await api('api/vault/storage/main/pkm-version');
   const made = fresh.filter(q => !before.has(q.id));
@@ -1030,6 +1091,20 @@ async function importToBank(p, copy) {
   await saveMeta();
   return { box, made };
 }
+/* A ROM hack Pokémon: converted to a PK9 in the browser (unbound.js) and imported through pkmaker, which
+   validates it with PKHeX and stores it in PokéBank. Nothing is written to the hack save. */
+async function importHackToBank(p, box, game, from, before) {
+  const bytes = Unbound.toPK9(p.hack, i => nm('species', i));
+  const name = nm('species', p.species).toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.pk9';
+  const r = await api(`api/maker/import?name=${encodeURIComponent(name)}&box=${encodeURIComponent(box.id)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
+  const fresh = await api('api/vault/storage/main/pkm-version');
+  let made = fresh.filter(q => !before.has(q.id));
+  if (!made.length && r && r.push && r.push.moved) made = fresh.filter(q => q.id === r.push.moved.pkVaultId);
+  const tags = srcTags(), at = new Date().toISOString();
+  made.forEach(q => { tags[q.id] = { game, mode: 'copy', at, from, pid: q.pid, tid: q.tid, sid: q.sid, species: q.species, hack: p.hackGame, legality: 'not checked', notes: p.hack.flags.slice(), file: r && r.pokemon ? r.pokemon.id : undefined }; });
+  await saveMeta();
+  return { box, made };
+}
 async function doTransfer(dir) {
   if (!trPick) return;
   const p = trPick.p;
@@ -1041,6 +1116,7 @@ async function doTransfer(dir) {
       toast(copy ? `${spName(p)} copied to ${r.box.name} · tagged ${srcGameName()} · game save untouched` : `${spName(p)} moved to ${r.box.name} · tagged ${srcGameName()}`, 4500);
     } else {
       if (trMode !== 'transfer') return toast('Switch to Transfer to put a Pokémon back into the game save');
+      if (hackSaves[trSave]) return toast('ROM hack saves are Copy only');
       const sb = saveBoxes(savePkms[trSave] || []);
       const box = sb[svIdx];
       if (!box || Number(box.id) < 0) return toast('Pick a normal game box on the left');

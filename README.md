@@ -112,6 +112,9 @@ in the web UI when installing with FBI:
   against it, so this repository is licensed under **GPL-3.0** too (see `LICENSE`).
 - **Sprites and ball icons** come from [PokeAPI/sprites](https://github.com/PokeAPI/sprites).
   Pokédex data in `web/dexdata.json` is derived from [PokeAPI](https://pokeapi.co).
+- The Pokémon Unbound save reader (`web/unbound.js`, `web/unbound-data.json`) follows
+  [PKSX](https://github.com/woahitsraj/PKSX)'s `SAV3Unbound` (GPL-3.0). Its id tables come from
+  [PUSE](https://github.com/Zannael/PUSE)'s Unbound 2.1.1.1 ROM dump (MIT).
 - The 3DS install page draws QR codes with [qrcodejs](https://github.com/davidshimjs/qrcodejs) (MIT). See `web/vendor/qrcode.LICENSE`.
 - Pokémon and Pokémon HOME are trademarks of Nintendo, Creatures Inc. and
   GAME FREAK inc. This is an unofficial fan project and is not affiliated with them.
