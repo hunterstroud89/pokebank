@@ -123,7 +123,12 @@ label.chk{display:flex;align-items:center;gap:6px;margin-top:30px}label.chk inpu
  .sheet-handle{display:none}
 }
 .sum-hero{display:flex;gap:14px;align-items:center;background:radial-gradient(circle at 30% 30%,#e9fbf8,#c4ede7);border-radius:18px;padding:10px 14px}
-.sum-hero img{width:120px;height:120px;image-rendering:pixelated}
+.sum-hero{padding:12px 14px}
+/* sprite box: bigger than a Box-page slot sprite (the fit script scales the visible pixels to ~94% of this box) */
+.sum-spr{position:relative;flex:0 0 auto;width:150px;height:150px;border-radius:16px;background:#ffffff55}
+.sum-spr img{position:absolute;left:0;top:0;width:100%;height:100%;image-rendering:pixelated;object-fit:fill}
+.sum-spr img.sprfit{width:var(--spr-w)!important;height:var(--spr-h)!important;left:var(--spr-x)!important;top:var(--spr-y)!important;max-width:none!important;max-height:none!important}
+@media (max-width:480px){.sum-spr{width:116px;height:116px}.sum-hero{gap:10px;padding:10px}}
 .sum-name{font-size:22px;font-weight:800}.sum-sub{color:var(--muted);font-size:13px}
 .star{color:#f5a300}
 .type{display:inline-block;padding:2px 10px;border-radius:10px;color:#fff;font-size:11px;margin:6px 4px 0 0;background:#888}
@@ -263,8 +268,7 @@ body.tdrag #grid .slot{transition:none}
 .drag-ghost b{position:absolute;right:-4px;top:-4px;background:#ffb020;color:#3b2f00;border-radius:50%;min-width:22px;height:22px;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff}
 .slot.over,.mini.over{outline:3px solid #ffd23f;outline-offset:-3px;background:#fff6cc}
 #prev.drophover,#next.drophover,#box-view-seg button.drophover{background:var(--sel)!important;color:#3b2f00!important;transform:scale(1.12)}
-.boxfoot{display:flex;justify-content:space-between;align-items:center;gap:8px}
-#box-jump{border:0;border-radius:14px;padding:3px 10px;background:#ffffffcc;color:var(--teal3);font-weight:700;font-size:12px}
+.boxfoot{display:flex;justify-content:flex-end;align-items:center;gap:8px}
 .bjs{width:100%;border:0;border-radius:12px;padding:9px 12px;font-size:15px;box-shadow:inset 0 0 0 1px #bfe3de;margin-bottom:8px}
 .boxpick button.cur{box-shadow:0 0 0 3px var(--sel)}
 /* compact list */
@@ -360,7 +364,6 @@ body.tdrag #grid .slot{transition:none}
 .lacts button{border:0;border-radius:10px;padding:5px 2px;background:#fff;color:var(--teal3);font-weight:600;font-size:11px;white-space:nowrap}
 .lacts button.on{background:var(--sel);color:#3b2f00}
 @media (orientation: landscape) and (max-height: 560px) {
- #view-box .boxfoot #box-jump{display:none}
  #view-box .boxfoot{justify-content:flex-end}
  .lbox.add{justify-content:center}
 }
@@ -722,9 +725,9 @@ body.bdrag{overflow-x:hidden;-webkit-user-select:none;user-select:none}
 .bpick{position:absolute;z-index:32;top:calc(100% + 6px);background:#eefaf7;border-radius:18px;box-shadow:0 12px 32px #083f3a45,inset 0 0 0 1px #cfe9e5;padding:8px;display:flex;flex-direction:column;gap:6px}
 .bpick[hidden]{display:none}
 .bp-head{display:flex;gap:6px;align-items:center}
-.bp-head input{flex:1;min-width:0;border:0;border-radius:20px;padding:8px 14px;font-size:15px;background:var(--teal2);color:#fff;outline:none}
-.bp-head input::placeholder{color:#ffffffcc}
-.bp-head input:focus{box-shadow:0 0 0 2px var(--sel)}
+.bp-head input{flex:1;min-width:0;border:0;border-radius:20px;padding:8px 14px;font-size:15px;background:#fff;color:var(--ink);outline:none;box-shadow:inset 0 0 0 1px #bfe3de}
+.bp-head input::placeholder{color:var(--muted)}
+.bp-head input:focus{box-shadow:inset 0 0 0 1px #8fd3cb,0 0 0 2px #cdeee9}
 .boxhead .bp-close{flex:0 0 auto;width:34px;height:34px;border:0;border-radius:50%;background:#fff;color:var(--teal3);font-size:15px;box-shadow:inset 0 0 0 1px #bfe3de}
 .bp-list{display:flex;flex-direction:column;gap:6px;overflow-y:auto;max-height:min(52vh,420px);padding:2px;-webkit-overflow-scrolling:touch}
 .boxhead .bp-row{width:100%;height:40px;border:0;border-radius:22px;background:#fff;color:var(--ink);display:flex;align-items:center;gap:10px;padding:0 14px 0 0;overflow:hidden;box-shadow:0 1px 0 #0001;text-align:left;font-size:15px;flex:0 0 auto}

@@ -72,7 +72,7 @@ function show(id) {
   window.scrollTo(0, 0);
   history.replaceState(null, '', '#' + id);
 }
-$$('[data-screen]').forEach(b => b.onclick = () => show(b.dataset.screen));
+$$('[data-screen]').forEach(b => b.onclick = () => { show(b.dataset.screen); if (b.classList.contains('menu-item') && b.dataset.screen === 'boxes') setBoxView('all'); }); // Boxes on the home screen opens the All view (every box)
 $$('[data-back]').forEach(b => b.onclick = () => show(b.dataset.back));
 
 /* ---------- data ---------- */
@@ -787,19 +787,6 @@ $('#box-plus-menu').addEventListener('click', () => bxPlus(false));
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#box-plus, #box-plus-menu')) bxPlus(false); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#box-plus-menu').hidden) { bxPlus(false); $('#box-plus').focus(); } });
 
-/* box jump list (Home: tap the box to pick another box) */
-function boxJump() {
-  const hb = homeBoxes();
-  openSheet(`<h3>Jump to box</h3><input id="bj-search" type="search" placeholder="Box name" autocomplete="off" class="bjs">
-    <div class="boxpick" id="bj-list">${hb.map((b, i) => `<button data-i="${i}" style="background:${wallOf(b)}" class="${i === boxIdx ? 'cur' : ''}"><b>${esc(b.name)}</b><span>${inBox(pkms, b.id).length}/${b.slotCount}</span></button>`).join('')}</div>`);
-  const bind = () => $$('#bj-list button').forEach(btn => btn.onclick = () => { boxIdx = +btn.dataset.i; closeSheet(); setBoxView('box'); renderBoxes(); });
-  bind();
-  $('#bj-search').oninput = e => {
-    const q = e.target.value.trim().toLowerCase();
-    $$('#bj-list button').forEach(btn => btn.hidden = q && !hb[+btn.dataset.i].name.toLowerCase().includes(q));
-  };
-}
-$('#box-jump').onclick = boxJump;
 
 /* Slim box picker on the Box page (HOME's label list): a list button on the left of the name pill opens a popover under the
    pill with a search field and one pill row per box (wallpaper chip · name · count). The current box has a check. It is an
@@ -1175,11 +1162,11 @@ function openSummary(p) {
   const bestStats = STAT.filter((s, i) => ivs[i] === ivBest).join(', ');
   const canRelease = !p.saveId && (p.isExternal ? !!m : p.canDelete !== false);
   openSheet(`
-   <div class="sum-hero"><img src="${sprite(p)}" alt="">
+   <div class="sum-hero"><span class="sum-spr"><img src="${sprite(p)}" alt=""></span>
     <div><div class="sum-name">${esc(spName(p))} ${p.isShiny ? '<span class="star">★</span>' : ''} ${p.isAlpha ? '<span class="badge">Alpha</span>' : ''}${p.canGigantamax ? '<span class="badge gx">G-Max</span>' : ''}</div>
      <div class="sum-sub">No. ${String(p.species).padStart(4, '0')} ${esc(nm('species', p.species))} · Lv. ${p.level} ${genderSym(p.gender)}</div>
      <div>${types.map(typeChip).join('')}</div>
-     <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${originTile(p, 22)}${esc(originName(p))} ${origin ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
+     <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${originTile(p, 22)}${esc(originName(p))} ${origin && +p.version !== 34 ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
      ${srcTagOf(p) ? `<div style="margin-top:6px"><span class="srctag" title="Source game">${gameTile(srcTagOf(p).game, 16)} ${esc(srcTagOf(p).game)}</span> <span class="sum-sub">${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}</span></div>` : ''}
      <div id="sum-legal" data-id="${esc(p.id)}" style="margin-top:6px">${legalHtml(p)}</div>
     </div></div>
@@ -1192,7 +1179,7 @@ function openSummary(p) {
      ${srcTagOf(p) ? `<dt>Source game</dt><dd>${esc(srcTagOf(p).game)} · ${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}${srcTagOf(p).from ? ' from ' + esc(srcTagOf(p).from) : ''}</dd>` : ''}
      ${srcTagOf(p) && (srcTagOf(p).notes || []).length ? `<dt>Conversion notes</dt><dd>${srcTagOf(p).notes.map(esc).join('<br>')}</dd>` : ''}
      <dt>Origin game</dt><dd>${originTile(p, 26)}${esc(originName(p))} ${srcTagOf(p) && srcTagOf(p).hack ? `<span class="muted" title="PKHeX stores it as ${esc(gameName(p.version))}, which is what keeps it convertible">(ROM hack)</span>` : `(Gen ${p.generation})`}</dd>
-     <dt>Origin mark</dt><dd>${origin ? `${esc(origin[0])} ${esc(origin[1])}` : 'None'}</dd>
+     <dt>Origin mark</dt><dd>${origin ? (+p.version === 34 ? `${gameTile('Pokémon GO', 22)} ${esc(origin[1])}` : `<span class="origin">${esc(origin[0])}</span> ${esc(origin[1])}`) : 'None'}</dd>
      <dt>Met</dt><dd>${esc(p.originMetLocation || (m && m.metLocation) || '—')}${p.originMetLevel ? ' at Lv. ' + p.originMetLevel : ''}</dd>
      <dt>Met date</dt><dd>${esc(p.originMetDate || (m && m.metDate) || '—')}</dd>
      <dt>Tera type</dt><dd>${p.teraType ? esc(nm('types', p.teraType - 1)) : '—'}</dd>
@@ -1391,7 +1378,7 @@ function srcTagOf(p) {
    Real box art / hack logos live on the server only (gameicons/, listed in gameicons/manifest.json, never in git). Until a
    file loads, or if the folder is missing, a generated tile is drawn instead (colour + initials), so nothing is ever blank. */
 const gkey = n => String(n || '').toLowerCase().replace(/\(vc\)|pok[eé]mon|version|^src:/g, '').replace(/[^a-z0-9]/g, '');
-const GCOL = { red: '#d9402f', green: '#3fa75a', blue: '#2f6fd9', yellow: '#f0c02e', gold: '#d8a630', silver: '#aab4c2', crystal: '#62c4e4', ruby: '#c42a3a', sapphire: '#2a62c4', emerald: '#2fa65a', firered: '#e4572e', leafgreen: '#4cae4f', diamond: '#8fb4ec', pearl: '#e6a9c7', platinum: '#8a8f99', heartgold: '#e0b030', soulsilver: '#aab4c2', black: '#333a42', white: '#c9d3d8', black2: '#2c3a52', white2: '#cfd8e0', x: '#2f6fd9', y: '#d9402f', omegaruby: '#c42a3a', alphasapphire: '#2a62c4', sun: '#f08a24', moon: '#5a54b8', ultrasun: '#e8742a', ultramoon: '#4a4fa8', sword: '#2f8fd9', shield: '#d9344f', unbound: '#5b3fa8' };
+const GCOL = { red: '#d9402f', green: '#3fa75a', blue: '#2f6fd9', yellow: '#f0c02e', gold: '#d8a630', silver: '#aab4c2', crystal: '#62c4e4', ruby: '#c42a3a', sapphire: '#2a62c4', emerald: '#2fa65a', firered: '#e4572e', leafgreen: '#4cae4f', diamond: '#8fb4ec', pearl: '#e6a9c7', platinum: '#8a8f99', heartgold: '#e0b030', soulsilver: '#aab4c2', black: '#333a42', white: '#c9d3d8', black2: '#2c3a52', white2: '#cfd8e0', x: '#2f6fd9', y: '#d9402f', omegaruby: '#c42a3a', alphasapphire: '#2a62c4', sun: '#f08a24', moon: '#5a54b8', ultrasun: '#e8742a', ultramoon: '#4a4fa8', sword: '#2f8fd9', shield: '#d9344f', unbound: '#5b3fa8', go: '#2f8fd9' };
 let gameIcons = null; // gkey -> file
 function gameTile(name, h = 28) {
   const k = gkey(name), f = gameIcons && (gameIcons[k] || gameIcons[gkey(String(name).split('/')[0])]);
@@ -1913,7 +1900,7 @@ async function dexEntry(s) {
   const d = (dexData.species || {})[s] || {};
   const forms = (dexData.forms || {})[s] || [];
   const draw = () => {
-    openSheet(`<div class="sum-hero"><img src="${SPR}${shiny ? 'shiny/' : ''}${s}.png" alt="">
+    openSheet(`<div class="sum-hero"><span class="sum-spr"><img src="${SPR}${shiny ? 'shiny/' : ''}${s}.png" alt=""></span>
       <div><div class="sum-name">${esc(nm('species', s))}</div><div class="sum-sub">No. ${String(s).padStart(4, '0')} ${d.g ? '· ' + esc(d.g) : ''}</div>
       <div>${(d.t || []).map(typeChip).join('')}</div>
       <div class="sum-sub">${d.h != null ? `${d.h.toFixed(1)} m · ${d.w.toFixed(1)} kg` : ''}</div>
@@ -2132,7 +2119,7 @@ function fitSpriteImg(img) {
     img.classList.add('sprfit');
   });
 }
-const SPRITE_FIT_SEL = '#grid .slot img, .mini .g img';
+const SPRITE_FIT_SEL = '#grid .slot img, .mini .g img, .sum-spr img';
 function fitSlotSprites(root = document) { root.querySelectorAll(SPRITE_FIT_SEL).forEach(fitSpriteImg); }
 if (window.MutationObserver) {
   const sprObs = new MutationObserver(muts => {
