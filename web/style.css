@@ -1036,3 +1036,8 @@ img.hr{image-rendering:auto!important;object-fit:contain;object-position:center;
  .hm-feature{display:contents}
  .hm-feat{order:2;margin-top:6px}.hm-tiles{order:3}.hm-recent{order:4;margin-top:12px}.menu-foot{order:5}
 }
+
+/* Settings > Sprite style (3D / Pixel) */
+.set-row .set-seg{display:flex;flex-direction:row;gap:0;flex:none;background:#e3f6f3;border-radius:20px;padding:3px}
+.set-row .set-seg button{border:0;background:transparent;color:var(--teal3);padding:6px 14px;border-radius:17px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.set-row .set-seg button.on{background:#fff;color:var(--teal2);box-shadow:0 1px 3px #0b6e6633}

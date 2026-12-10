@@ -82,9 +82,11 @@ const PREF = { get: (k, d) => { try { const v = localStorage.getItem('pokebank.'
 const prefOn = (k, d) => PREF.get(k, d ? '1' : '0') === '1';
 function applyLook() {
   document.documentElement.classList.toggle('calm', prefOn('calm', false));
+  document.documentElement.classList.toggle('pixel', PREF.get('sprites', '3d') === 'pixel');
   if (typeof syncAni === 'function') syncAni();
   const c = $('#hm-cubes'); if (c) c.hidden = !prefOn('cubes', true);
 }
+document.documentElement.classList.toggle('pixel', PREF.get('sprites', '3d') === 'pixel');
 const TIPS = [
   'Press and hold a Pokémon to pick it up, then drop it on another slot, box or the box strip. On a computer you can just drag it.',
   'Tap ☑ in a box to select several Pokémon, then move, export or release them together.',
@@ -171,6 +173,7 @@ function renderSettings() {
       <label class="set-row set-in"><span><b>Trainer name</b><small>Shown on the home screen. Kept on this device only.</small></span><input id="set-name" type="text" maxlength="20" placeholder="Trainer" value="${esc(PREF.get('name', ''))}" autocomplete="off"></label>
     </section>
     <section class="set-card"><h4>Look</h4>
+      <div class="set-row"><span><b>Sprite style</b><small>3D: smooth 3D renders in the boxes, animated models in the big views. Pixel: the old pixel sprites everywhere.</small></span><span class="set-seg" role="group" aria-label="Sprite style"><button type="button" data-sprites="3d">3D</button><button type="button" data-sprites="pixel">Pixel</button></span></div>
       ${tog('cubes', true, 'Floating cubes', 'The slow mint cubes behind the home screen.')}
       ${tog('calm', false, 'Calm mode', 'Turns off cubes and the shiny sparkle, and shows still sprites instead of the animated models. PokéBank also does this by itself if your device asks for reduced motion.')}
       ${tog('tips', true, 'Tips on the home screen', 'One short tip at a time. Tap ✕ on a tip to hide it until your next visit.')}
@@ -185,6 +188,9 @@ function renderSettings() {
     <section class="set-card"><h4>3DS</h4>
       <button class="pillbtn set-go" data-screen="3ds">Open the 3DS app page →</button>
     </section>`;
+  const spSync = () => $$('#settings-body [data-sprites]').forEach(b => { const on = b.dataset.sprites === PREF.get('sprites', '3d'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  spSync();
+  $$('#settings-body [data-sprites]').forEach(b => b.onclick = () => { PREF.set('sprites', b.dataset.sprites); applyLook(); spSync(); });
   $('#set-name').oninput = e => { PREF.set('name', e.target.value); };
   $$('#settings-body [data-pref]').forEach(i => i.onchange = () => { PREF.set(i.dataset.pref, i.checked ? '1' : '0'); applyLook(); });
   $$('#settings-body [data-screen]').forEach(b => b.onclick = () => show(b.dataset.screen));
@@ -1343,6 +1349,7 @@ function aniUrlK(k, sh) { // the animated model for this species/form/shiny, or 
 }
 /* what an <img> should show right now. role 'hero' = big view (animated model when motion is allowed), 'still' = grids and lists. */
 function pickSrc(role, k, sh, fem, spr, noAni, noHr) {
+  if (document.documentElement.classList.contains('pixel')) return { src: spr, kind: '' }; // Settings > Sprite style: Pixel = the old static pixel sprites
   if (role === 'hero' && !noAni && motionOk()) { const a = aniUrlK(k, sh); if (a) return { src: a, kind: 'ani' }; }
   if (!noHr) { const h = homeUrlK(k, sh, fem); if (h) return { src: h, kind: 'hr' }; }
   return { src: spr, kind: '' };
