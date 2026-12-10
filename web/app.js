@@ -27,7 +27,7 @@ const WALLS = {
 let names = null, banks = [], boxes = [], pkms = [], makerInfo = {}, saves = {}, savePkms = {}, meta = { boxes: {} };
 let trMode = 'copy', trGame = '', trGameOther = '', trGameFor = null;
 let hackSaves = {}; // ROM hack saves read in the browser (never uploaded to PKVault): id -> { id, trainerName, hack, gameLabel, boxes, list }
-let boxIdx = 0, boxView = 'box', svIdx = 0, bkIdx = 0, trSave = null, trPick = null, dexMode = 'all', sumTab = 'info';
+let boxIdx = 0, boxView = 'box', svIdx = 0, bkIdx = 0, trSave = null, dexMode = 'all', sumTab = 'info';
 let selMode = false, placing = false, selected = new Set();
 const filt = { type: '', shiny: '', game: '', ball: '', gender: '', gmax: false, alpha: false, lvMin: '', lvMax: '', src: '' };
 let sortBy = 'box', tableSort = { k: 'box', d: 1 };
@@ -149,8 +149,8 @@ const SORTS = {
 
 function slotHtml(p, opts = {}) {
   if (!p) return `<div class="slot empty" data-slot="${opts.slot}"></div>`;
-  const cls = ['slot', opts.sel ? 'sel' : '', opts.pick ? 'pick' : '', opts.dim ? 'dim' : ''].join(' ');
-  return `<div class="${cls}" data-id="${esc(p.id)}" data-slot="${opts.slot}" draggable="${opts.drag ? 'true' : 'false'}"><img src="${sprite(p)}" alt="" loading="lazy" draggable="false">${p.isShiny ? '<span class="shiny">★</span>' : ''}${p.isAlpha ? '<span class="mk a">α</span>' : p.canGigantamax ? '<span class="mk gx">G</span>' : ''}</div>`;
+  const cls = ['slot', opts.sel ? 'sel' : '', opts.focus ? 'focus' : '', opts.dim ? 'dim' : ''].join(' ');
+  return `<div class="${cls}" data-id="${esc(p.id)}" data-slot="${opts.slot}" draggable="${opts.drag ? 'true' : 'false'}"><img src="${sprite(p)}" alt="" loading="lazy" draggable="false">${p.isShiny ? '<span class="shiny">★</span>' : ''}${p.isAlpha ? '<span class="mk a">α</span>' : p.canGigantamax ? '<span class="mk gx">G</span>' : ''}<span class="ck">✓</span>${opts.info ? '<i class="ib">i</i>' : ''}${/egg/i.test(p.blocked || '') ? '<span class="eggtag">Egg</span>' : ''}</div>`;
 }
 function gridHtml(list, box, opts = {}) {
   const n = box ? box.slotCount || 30 : 30;
@@ -158,10 +158,124 @@ function gridHtml(list, box, opts = {}) {
   let out = '';
   for (let i = 0; i < Math.max(n, 30); i++) {
     const p = here.find(x => x.boxSlot === i) || null;
-    const dim = p && ((opts.filter && !matches(p)) || !!p.blocked);
-    out += slotHtml(p, { ...opts, slot: i, dim, sel: p && (opts.selSet ? opts.selSet.has(p.id) : opts.selectedId === p.id), pick: p && trPick && trPick.p.id === p.id && trPick.src === opts.src });
+    const dim = p && ((opts.filter && !matches(p)) || (opts.dimFn ? opts.dimFn(p) : !!p.blocked));
+    out += slotHtml(p, { ...opts, slot: i, dim, sel: p && (opts.selSet ? opts.selSet.has(p.id) : opts.selectedId === p.id), focus: p && opts.focusId === p.id });
   }
   return out;
+}
+
+/* ---------- shared Pokémon view: preview card, side panel / bottom sheet, hover enlarge, check-select, chip tray ----------
+   One set of components used by BOTH the Box page and the Transfer page (and mirrored by the 3DS app):
+   pkView() normalises any Pokémon (PKVault bank/save, or a ROM-hack mon read in the browser) into display fields,
+   pkCardHtml() draws the card, pkPanel() puts it in a panel or the sheet, pkTipShow() is the hover enlarge,
+   pkSelTap() is tap / Shift-tap / Range select, pkTray() is the chip tray. */
+const ubName = (kind, id) => { const r = ubData && ubData[kind] && ubData[kind][id]; return r ? r[1] : '#' + id; };
+function pkView(p) {
+  const h = p.hack, tag = h ? null : srcTagOf(p);
+  const moves = h ? h.moves.map((m, i) => m ? nm('moves', m) : h.ubMoves[i] ? ubName('moves', h.ubMoves[i]) + ' (Unbound only)' : '')
+    : (p.moves || []).map(m => m ? nm('moves', m) : '');
+  while (moves.length < 4) moves.push('');
+  const notes = h ? h.flags.slice() : ((tag && tag.notes) || []).slice();
+  return {
+    name: spName(p), species: nm('species', p.species), no: p.species, level: p.level, gender: p.gender, shiny: !!p.isShiny,
+    types: h ? [...new Set(h.types)] : ptypes(p), ball: h ? h.ball : p.ball,
+    nature: nm('natures', h ? h.nature : p.nature),
+    ability: h ? nm('abilities', h.ability) + (h.hidden ? ' (Hidden)' : '') : nm('abilities', p.ability) + (p.isAbilityHidden ? ' (Hidden)' : ''),
+    item: h ? (h.item ? nm('items', h.item) : h.ubItem ? ubName('items', h.ubItem) + ' (Unbound only)' : 'None') : (p.heldItem ? nm('items', p.heldItem) : 'None'),
+    ot: h ? h.otName : p.originTrainerName, tid: h ? h.tid : p.tid,
+    game: h ? p.hackGame : gameName(p.version), moves: moves.slice(0, 4), notes, blocked: p.blocked || '', tag,
+  };
+}
+function pkCardHtml(p) {
+  const v = pkView(p);
+  const ballName = BALLS[v.ball] || '';
+  return `<div class="pkc">
+    <div class="pkc-head"><div class="pkc-art"><img src="${sprite(p)}" alt=""></div>
+      <div class="pkc-id">
+        <div class="pkc-name">${esc(v.name)}${v.shiny ? '<span class="pkc-shiny">★ Shiny</span>' : ''}</div>
+        <div class="pkc-sp">No. ${String(v.no).padStart(4, '0')} · ${esc(v.species)} · Lv. ${v.level} ${genderSym(v.gender)}</div>
+        <div class="pkc-types">${v.types.map(typeChip).join('')}</div>
+        <div class="pkc-ball">${BALL_SPR[v.ball] ? ballImg({ ball: v.ball }) : ''}${esc(ballName)}${ballName && v.game ? ' · ' : ''}${esc(v.game)}</div>
+      </div></div>
+    <div class="pkc-cols">
+      <dl class="pkc-dl"><dt>Nature</dt><dd>${esc(v.nature)}</dd><dt>Ability</dt><dd>${esc(v.ability)}</dd><dt>Item</dt><dd>${esc(v.item)}</dd><dt>OT / ID</dt><dd>${esc(v.ot || '—')} / ${v.tid ?? '—'}</dd></dl>
+      <div class="pkc-moves"><div class="pkc-ml">Moves</div>${v.moves.map(m => `<div class="pkc-mv${m ? '' : ' none'}">${esc(m || '—')}</div>`).join('')}</div>
+    </div>
+    ${v.tag ? `<div class="pkc-tag"><span class="srctag">★ ${esc(v.tag.game)}</span> <span>${srcVerb(v.tag)}${srcWhen(v.tag) ? ' ' + esc(srcWhen(v.tag)) : ''}${v.tag.hack ? ' · legality not checked' : ''}</span></div>` : ''}
+    ${v.blocked ? `<div class="pkc-note warn"><b>Can't be copied</b>${esc(v.blocked)}</div>` : ''}
+    ${v.notes.length ? `<div class="pkc-note"><b>Conversion notes</b>${v.notes.map(esc).join('<br>')}</div>` : ''}
+  </div>`;
+}
+/* Fill a panel host (desktop side panel, or the phone sheet) with the card + action buttons. Re-rendering the same
+   content is a no-op, so the big sprite never flashes. */
+function pkPanel(host, p, o = {}) {
+  if (!host) return;
+  const acts = p ? (o.actions || []) : [];
+  host._acts = acts;
+  const html = p
+    ? pkCardHtml(p) + (acts.length ? `<div class="pkc-acts">${acts.map(a => `<button class="${esc(a.cls || '')}" data-act="${esc(a.id)}">${esc(a.label)}</button>`).join('')}</div>` : '')
+    : `<div class="pkc-empty">${o.empty || 'Pick a Pokémon to see it here.'}</div>`;
+  if (host._html !== html) { host.innerHTML = html; host._html = html; }
+  if (!host._bound) {
+    host._bound = true;
+    host.addEventListener('click', e => { const b = e.target.closest('[data-act]'); const a = b && (host._acts || []).find(x => x.id === b.dataset.act); if (a) a.fn(b); });
+  }
+}
+/* the same card in the bottom sheet (phones): opened by long-press or the ⓘ on a slot */
+function pkSheet(p, actions) {
+  openSheet('<div id="pk-sheet" class="pk-panel"></div>');
+  pkPanel($('#pk-sheet'), p, { actions });
+}
+const pkSheetOpen = () => !!$('#pk-sheet') && !$('#sheet').hidden;
+const panelMQ = window.matchMedia('(min-width: 900px)');
+/* hover enlarge (mouse only) */
+const pkTip = { el: null, slot: null };
+const pkCanHover = () => window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+function pkTipHide() { if (pkTip.el) pkTip.el.hidden = true; pkTip.slot = null; }
+function pkTipShow(slotEl, p) {
+  const t = pkTip.el || (pkTip.el = $('#pk-tip')), v = pkView(p);
+  t.innerHTML = `<img src="${sprite(p)}" alt=""><div class="pkt-t"><b>${esc(v.name)}</b>${v.shiny ? ' <span class="star">★</span>' : ''}<span>Lv. ${v.level} ${genderSym(v.gender)}</span><div>${v.types.map(typeChip).join('')}</div></div>`;
+  t.hidden = false;
+  const r = slotEl.getBoundingClientRect(), tw = t.offsetWidth, th = t.offsetHeight;
+  let x = r.right + 10; if (x + tw > window.innerWidth - 6) x = r.left - tw - 10; if (x < 6) x = 6;
+  const y = Math.max(6, Math.min(r.top + r.height / 2 - th / 2, window.innerHeight - th - 6));
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+document.addEventListener('mouseover', e => {
+  if (!pkCanHover() || td.active) return;
+  const el = e.target.closest && e.target.closest('#grid .slot[data-id], #sv-grid .slot[data-id], #bk-grid .slot[data-id]');
+  if (!el) return pkTipHide();
+  if (pkTip.slot === el) return;
+  const p = el.closest('#sv-grid') ? trList().find(q => q.id === el.dataset.id) : pkms.find(q => q.id === el.dataset.id);
+  if (!p) return pkTipHide();
+  pkTip.slot = el; pkTipShow(el, p);
+});
+document.addEventListener('scroll', pkTipHide, true);
+document.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') pkTipHide(); }, { passive: true });
+/* tap / Shift-tap / Range select. ctx = { anchor, range }. Plain tap toggles one; Shift-tap (or the Range chip, then tap
+   the last one) toggles everything from the last tapped to this one. `order` = ids in slot order, canPick(id) filters. */
+function pkSelTap(set, ctx, id, order, ev, canPick = () => true) {
+  const ranged = (ev && ev.shiftKey) || ctx.range;
+  ctx.range = false;
+  if (ranged && ctx.anchor && ctx.anchor !== id && order.includes(ctx.anchor)) {
+    let a = order.indexOf(ctx.anchor), b = order.indexOf(id); if (a > b) [a, b] = [b, a];
+    const ids = order.slice(a, b + 1).filter(canPick), allOn = ids.every(x => set.has(x));
+    ids.forEach(x => allOn ? set.delete(x) : set.add(x));
+  } else set.has(id) ? set.delete(id) : set.add(id);
+  ctx.anchor = id;
+}
+/* chip tray: patched by id, so chips (and their sprites) that stay are never redrawn */
+const pkChipHtml = p => `<span class="chip2" data-id="${esc(p.id)}"><img src="${sprite(p)}" alt=""><span class="cn">${esc(spName(p))}<small>Lv. ${p.level}${p.isShiny ? ' ★' : ''}</small></span><b class="cx" role="button" aria-label="Remove">×</b></span>`;
+function pkTray(el, list) {
+  const have = new Map([...el.children].map(c => [c.dataset.id, c])), want = new Set(list.map(p => String(p.id)));
+  have.forEach((c, id) => { if (!want.has(id)) c.remove(); });
+  let prev = null;
+  list.forEach(p => {
+    let c = have.get(String(p.id));
+    if (!c) { const t = document.createElement('template'); t.innerHTML = pkChipHtml(p); c = t.content.firstElementChild; }
+    if ((prev ? prev.nextElementSibling : el.firstElementChild) !== c) el.insertBefore(c, prev ? prev.nextSibling : el.firstChild);
+    prev = c;
+  });
 }
 
 /* ---------- boxes screen ---------- */
@@ -171,7 +285,7 @@ function renderBoxes() {
   const box = hb[boxIdx];
   $('#boxname').textContent = box ? box.name : 'No boxes';
   $('#boxcard').style.background = wallOf(box);
-  if (!patchGrid(box)) $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode });
+  if (!patchGrid(box)) $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode, focusId: boxFocusId() });
   const cnt = box ? inBox(pkms, box.id).length : 0;
   $('#boxcount').textContent = `${cnt}/${box ? box.slotCount : 30} · box ${hb.length ? boxIdx + 1 : 0} of ${hb.length}`;
   $('#filter-btn').textContent = filterCount() ? `Filter (${filterCount()})` : 'Filter & sort';
@@ -181,7 +295,7 @@ function renderBoxes() {
   updateSelBar();
 }
 function bindSlot(el, box) {
-  el.onclick = () => { if (td.suppressClick) return; onSlotTap(box, +el.dataset.slot, el.dataset.id); };
+  el.onclick = e => { if (td.suppressClick) return; onSlotTap(box, +el.dataset.slot, el.dataset.id, e); };
   el.ondragstart = el.ondragend = null;
   if (el.dataset.id && !selMode) {
     el.ondragstart = e => { e.dataTransfer.setData('text/plain', el.dataset.id); el.classList.add('dragging'); };
@@ -203,7 +317,7 @@ function bindGrid(box) { $$('#grid .slot').forEach(el => bindSlot(el, box)); }
    (sprfit class, inline vars, data-spr-url), so no slot ever matched and every <img> was removed and
    re-inserted on each drop, which made all sprites flash on iOS. Returns false when a full renderBoxes()
    is needed instead. */
-const SLOT_STATE = ['sel', 'pick', 'dim'];
+const SLOT_STATE = ['sel', 'focus', 'dim'];
 function slotCore(el) { // what the slot shows, ignoring runtime-only attributes and state classes
   const i = el.querySelector('img');
   return [el.dataset.id || '', el.dataset.slot, i ? i.getAttribute('src') : '', el.getAttribute('draggable'), el.querySelector('.shiny') ? 1 : 0, (el.querySelector('.mk') || {}).textContent || ''].join('|');
@@ -230,7 +344,7 @@ function patchSlots(grid, html, onNew) {
 function patchGrid(box) {
   const hb = homeBoxes();
   if (!box || hb[boxIdx] !== box) return false;
-  return patchSlots($('#grid'), gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode }), w => bindSlot(w, box));
+  return patchSlots($('#grid'), gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode, focusId: boxFocusId() }), w => bindSlot(w, box));
 }
 function refreshAfterMove(targetBox) {
   const hb = homeBoxes(), shown = hb[boxIdx];
@@ -242,20 +356,26 @@ function refreshAfterMove(targetBox) {
   renderLandPanels();
   updateSelBar();
 }
-function onSlotTap(box, slot, id) {
+const boxCtx = { anchor: null, range: false };
+const boxFocusId = () => (panelMQ.matches || landMQ.matches) ? lprevId : null;
+const boxOrder = box => inBox(pkms, box.id).sort((a, b) => a.boxSlot - b.boxSlot).map(p => p.id);
+function onSlotTap(box, slot, id, ev) {
   if (placing) {
     if (!id) return moveMany([...selected], box, slot, false);
     if (selected.size === 1 && !selected.has(id)) return moveMany([...selected], box, slot, true);
     return toast('Tap an empty slot (or one Pokémon to swap with)');
   }
-  if (selMode) {
+  const mod = ev && (ev.shiftKey || ev.metaKey || ev.ctrlKey);
+  if (selMode || (mod && id)) { // select mode, or Shift/Ctrl-click on a desktop starts it
     if (!id) return;
-    selected.has(id) ? selected.delete(id) : selected.add(id);
+    if (!selMode) { selMode = true; boxCtx.anchor = lprevId && pkms.some(p => p.id === lprevId) ? lprevId : null; }
+    pkSelTap(selected, boxCtx, id, boxOrder(box), ev);
+    lprevId = id;
     return renderBoxes();
   }
   if (id) {
     lprevId = id;
-    if (landMQ.matches) { renderLandPreview(); return; }
+    if (panelMQ.matches || landMQ.matches) { refreshAfterMove(box); return; } // side panel: show the card, Summary is a button there
     openSummary(pkms.find(p => p.id === id));
   }
 }
@@ -456,13 +576,17 @@ document.addEventListener('contextmenu', e => { if (td.active || (e.target.close
 document.addEventListener('selectstart', e => { if (td.active || (e.target.closest && e.target.closest('#grid .slot'))) e.preventDefault(); });
 
 /* multi-select */
-function exitSelect() { selMode = false; placing = false; selected.clear(); $('#sel-toggle') && ($('#sel-toggle').textContent = '☑ Select'); }
+function exitSelect() { selMode = false; placing = false; selected.clear(); boxCtx.anchor = null; boxCtx.range = false; $('#sel-toggle') && ($('#sel-toggle').textContent = '☑ Select'); }
 function updateSelBar() {
   $('#selbar').hidden = !selMode;
   $('#sel-toggle').classList.toggle('on', selMode);
-  $('#sel-count').textContent = placing ? `Tap where to put ${selected.size}` : `${selected.size} selected`;
+  $('#sel-count').textContent = placing ? `Tap where to put ${selected.size}` : boxCtx.range ? 'Tap the last Pokémon of the range' : `${selected.size} selected`;
   $('#sel-place').textContent = placing ? 'Cancel move' : 'Move…';
   ['#sel-place', '#sel-tobox', '#sel-release'].forEach(s => $(s).disabled = !selected.size);
+  const box = homeBoxes()[boxIdx], ids = box ? boxOrder(box) : [], allOn = ids.length > 0 && ids.every(id => selected.has(id));
+  $('#sel-all').textContent = allOn ? 'Unselect box' : 'Select all in box'; $('#sel-all').disabled = !ids.length;
+  $('#sel-range').classList.toggle('on', boxCtx.range);
+  if (selMode) pkTray($('#sel-tray'), [...selected].map(id => pkms.find(p => p.id === id)).filter(Boolean));
   document.body.classList.toggle('placing', placing);
 }
 $('#sel-toggle').onclick = () => { if (selMode) exitSelect(); else { selMode = true; setBoxView('box'); } renderBoxes(); };
@@ -470,6 +594,9 @@ $('#sel-done').onclick = () => { exitSelect(); renderBoxes(); };
 $('#sel-place').onclick = () => { placing = !placing; renderBoxes(); };
 $('#sel-tobox').onclick = () => pickBox('Move to which box?', box => moveMany([...selected], box, 0, false));
 $('#sel-release').onclick = () => releaseMany([...selected].map(id => pkms.find(p => p.id === id)).filter(Boolean));
+$('#sel-all').onclick = () => { const box = homeBoxes()[boxIdx]; if (!box) return; const ids = boxOrder(box), allOn = ids.every(id => selected.has(id)); ids.forEach(id => allOn ? selected.delete(id) : selected.add(id)); renderBoxes(); };
+$('#sel-range').onclick = () => { boxCtx.range = !boxCtx.range; updateSelBar(); };
+$('#sel-tray').onclick = e => { const c = e.target.closest('.chip2'); if (!c) return; if (e.target.closest('.cx')) selected.delete(c.dataset.id); else lprevId = c.dataset.id; renderBoxes(); };
 
 function pickBox(title, cb) {
   const hb = homeBoxes();
@@ -652,27 +779,11 @@ function renderLandPanels() {
   renderLandPreview();
 }
 function renderLandPreview() {
-  const box = $('#lprev');
-  if (!box) return;
   const p = lprevId && pkms.find(x => x.id === lprevId);
-  if (!p) {
-    box.innerHTML = `<div class="lp-empty">Tap a Pokémon to preview it here.<br><br>Tip: long-press a Pokémon to drag it.</div>`;
-    return;
-  }
-  const origin = ORIGIN(+p.version);
-  box.innerHTML = `<div class="lp-hero"><img class="spr" src="${sprite(p)}" alt="">
-      <div class="lp-name">${esc(spName(p))}${p.isShiny ? ' <span class="star">★</span>' : ''}</div>
-      <div class="lp-sub">No. ${String(p.species).padStart(4, '0')} · Lv. ${p.level} ${genderSym(p.gender)}</div>
-      <div class="lp-types">${ptypes(p).map(typeChip).join('')}</div></div>
-    <dl class="lp-dl">
-      <dt>Ball</dt><dd>${ballImg(p)} ${esc(BALLS[p.ball] || '')}</dd>
-      <dt>Game</dt><dd>${esc(gameName(p.version))} ${origin ? esc(origin[0]) : ''}</dd>
-      <dt>Nature</dt><dd>${esc(nm('natures', p.nature))}</dd>
-      <dt>Box</dt><dd>${esc((boxOf(p) || {}).name || '')}</dd>
-    </dl>
-    <div class="lp-actions"><button id="lp-summary">Summary</button></div>`;
-  $('#lp-summary').onclick = () => openSummary(p);
+  pkPanel($('#lprev'), p, { actions: p ? [{ id: 'sum', label: 'Summary', fn: () => openSummary(p) }] : [],
+    empty: 'Click a Pokémon to see it here.<br><small>Hover for a bigger picture. Long-press or drag to move it.</small>' });
 }
+panelMQ.addEventListener && panelMQ.addEventListener('change', () => renderBoxes());
 landMQ.addEventListener && landMQ.addEventListener('change', () => renderBoxes());
 
 /* ---------- all boxes overview ---------- */
@@ -876,9 +987,9 @@ async function importSaves(files) {
     if (Unbound.isUnbound(bytes)) {
       try {
         const r = await openHackSave(f, bytes);
-        trSave = r.id; trMode = 'copy'; trGameFor = null; trPick = null; svIdx = 0;
+        trSave = r.id; trMode = 'copy'; trGameFor = null; trReset(); svIdx = 0; touchRecent(r.id); rememberHack(r.id, f.name, bytes);
         show('transfer');
-        toast(`Pokémon Unbound save read: ${r.count} Pokémon${r.blocked ? ` (${r.blocked} can't be copied, e.g. eggs)` : ''}. Copy only; the save is never changed.`, 7000);
+        toast(`Opened ${hackSaves[r.id].trainerName}'s ${hackSaves[r.id].gameLabel} save. Remembered on this device only; it is never uploaded.`, 5000);
       } catch (err) { toast(`Could not read ${f.name} as a Pokémon Unbound save: ${err.message}`, 8000); }
       continue;
     }
@@ -898,9 +1009,9 @@ async function importSaves(files) {
     await load();
     const nid = Object.keys(saves).find(id => !before.has(id));
     if (nid) trSave = nid;
-    trMode = 'copy'; trGameFor = null; trPick = null; svIdx = 0;
+    trMode = 'copy'; trGameFor = null; trReset(); svIdx = 0; if (trSave) touchRecent(trSave);
     show('transfer');
-    toast(nid ? 'Save loaded. Pick a Pokémon to Copy (the save is never changed) or switch to Transfer.' : 'That save is already loaded in PokéBank (same trainer and game), so I opened the loaded one.', 6000);
+    toast(nid ? 'Save loaded. Select the Pokémon you want, then tap Copy.' : 'That save is already loaded in PokéBank (same trainer and game), so I opened the loaded one.', 5000);
   } catch (err) { toast('Could not load that save: ' + err.message, 7000); }
 }
 $('#import-file').onchange = async e => {
@@ -909,7 +1020,9 @@ $('#import-file').onchange = async e => {
   const saveFiles = files.filter(isSaveFile), pkFiles = files.filter(f => !isSaveFile(f));
   if (saveFiles.length) { toast('Saves open on the Transfer tab. Opening there…', 3000); await importSaves(saveFiles); }
   if (!pkFiles.length) return;
-  const box = homeBoxes()[boxIdx];
+  await importPkFiles(pkFiles, homeBoxes()[boxIdx]);
+};
+async function importPkFiles(pkFiles, box) {
   let ok = 0; const errs = [];
   for (const f of pkFiles) {
     toast(`Importing ${f.name}…`, 10000);
@@ -921,7 +1034,7 @@ $('#import-file').onchange = async e => {
   }
   await load();
   toast(errs.length ? `Imported ${ok}; ${errs.join('; ').slice(0, 140)}` : `Imported ${ok} into ${box ? box.name : 'PokéBank'}`, errs.length ? 7000 : 3000);
-};
+}
 
 /* ---------- statistics ---------- */
 function bars(map, labeler) {
@@ -981,14 +1094,81 @@ const trBoxList = () => hackSaves[trSave] ? hackSaves[trSave].boxes : saveBoxes(
 const saveLabel = s => s.hack ? s.gameLabel : gameName(s.displayedVersion ?? s.version);
 // PKVault ships a bundled Emerald save ("RoC"). It is labelled as a sample so it isn't mistaken for the user's own.
 const isSampleSave = s => !!s && /pokemon-emerald-sample\.sav$/i.test(s.path || '');
-function renderTrOptions() {
-  const s = trSaveObj();
+
+/* ---- remembered saves ----
+   Official saves already live in PKVault, so they are listed again after a reload. ROM-hack saves must never go to
+   PKVault, so their bytes are kept in this browser only (IndexedDB) and read again on the next visit. */
+const RECENT_KEY = 'pb.recentSaves';
+const recentMap = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '{}'); } catch { return {}; } };
+const touchRecent = id => { try { const m = recentMap(); m[id] = Date.now(); localStorage.setItem(RECENT_KEY, JSON.stringify(m)); } catch {} };
+const forgetRecent = id => { try { const m = recentMap(); delete m[id]; localStorage.setItem(RECENT_KEY, JSON.stringify(m)); } catch {} };
+function idbRun(mode, fn) {
+  return new Promise((res, rej) => {
+    const o = indexedDB.open('pokebank', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('hacksaves');
+    o.onerror = () => rej(o.error);
+    o.onsuccess = () => {
+      const tx = o.result.transaction('hacksaves', mode); let rq;
+      try { rq = fn(tx.objectStore('hacksaves')); } catch (e) { return rej(e); }
+      tx.oncomplete = () => { o.result.close(); res(rq && rq.result); };
+      tx.onerror = tx.onabort = () => rej(tx.error);
+    };
+  });
+}
+const rememberHack = (id, name, bytes) => idbRun('readwrite', s => s.put({ id, name, bytes: bytes.slice().buffer, at: Date.now() }, id))
+  .catch(() => toast("This browser can't remember saves, so you'll need to open this one again next time", 6000));
+const forgetHack = id => idbRun('readwrite', s => s.delete(id)).catch(() => {});
+async function restoreHackSaves() {
+  let rows = [];
+  try { rows = (await idbRun('readonly', s => s.getAll())) || []; } catch { return; }
+  if (!rows.length) return;
+  await loadNames();
+  for (const r of rows) { try { await openHackSave({ name: r.name }, new Uint8Array(r.bytes)); } catch (e) { console.warn('could not restore a remembered save', e); } }
+  const m = recentMap(), ids = [...Object.keys(saves), ...Object.keys(hackSaves)].sort((a, b) => (m[b] || 0) - (m[a] || 0));
+  if (ids.length && (m[ids[0]] || 0) > (m[trSave] || 0)) trSave = ids[0];
+  if (!$('#scr-transfer').hidden) renderTransfer();
+}
+
+/* ---- selection / what can be brought over ---- */
+let trSel = new Set(), trFocus = null, trCtx = { anchor: null, range: false }, trChange = false, trBusy = '';
+function trReset() { trSel.clear(); trFocus = null; trCtx.anchor = null; trCtx.range = false; trChange = false; }
+function trWhyNot(p) { // why this Pokémon in the game save can't be brought over right now ('' = it can)
+  if (!p) return 'Not found';
+  if (p.blocked) return p.blocked;
+  const copy = trMode === 'copy';
+  if (p.hack) return copy ? '' : 'ROM hack saves are Copy only';
+  if (copy ? p.canMoveAttachedToMain === false : p.canMoveToMain === false) return `${spName(p)} can't be ${copy ? 'copied' : 'moved'} out of this save (egg or shadow Pokémon)`;
+  return '';
+}
+const trBoxId = () => { const sb = trBoxList(); return sb[svIdx] ? sb[svIdx].id : null; };
+const trOrder = () => inBox(trList(), trBoxId()).sort((a, b) => a.boxSlot - b.boxSlot).map(p => p.id);
+const trSelList = () => { const l = trList(); return [...trSel].map(id => l.find(p => p.id === id)).filter(Boolean).sort((a, b) => a.boxId - b.boxId || a.boxSlot - b.boxSlot); };
+function trPrune() { const l = trList(); [...trSel].forEach(id => { const p = l.find(q => q.id === id); if (!p || trWhyNot(p)) trSel.delete(id); }); if (trFocus && trFocus.src === 'save' && !l.find(q => q.id === trFocus.id)) trFocus = null; }
+/* where the next n Pokémon will land: free slots from the chosen PokéBank box onward, spilling into the following boxes */
+function trPlan(n) {
+  const hb = homeBoxes(), slots = [];
+  for (let bi = bkIdx; bi < hb.length && slots.length < n; bi++) {
+    const b = hb[bi], used = new Set(inBox(pkms, b.id).map(p => p.boxSlot));
+    for (let s = 0; s < (b.slotCount || 30) && slots.length < n; s++) if (!used.has(s)) slots.push({ box: b, bi, slot: s });
+  }
+  return { slots, short: n - slots.length };
+}
+const trFocusP = () => trFocus ? (trFocus.src === 'save' ? trList() : pkms).find(p => p.id === trFocus.id) || null : null;
+
+/* ---- detection banner, Copy/Move, source tag ---- */
+function trDetect() {
+  const s = trSaveObj(); if (!s) return null;
+  const game = s.hack ? s.tagName : gameName(s.displayedVersion ?? s.version);
+  const label = s.hack ? s.gameLabel : game;
+  return { s, hack: !!s.hack, game, label: /^Pok[eé]mon/.test(label) ? label : 'Pokémon ' + label, known: SOURCE_GAMES.includes(game) || HACK_GAMES.includes(game), sample: isSampleSave(s) };
+}
+function renderTrOptions(det) {
+  const s = det && det.s;
   if (s && s.hack) trMode = 'copy'; // hack saves are read-only: Copy only
-  if (trGameFor !== trSave) { // new save picked: start from its game
+  if (trGameFor !== trSave) { // a new save: take its game from detection
     trGameFor = trSave;
-    const g = s ? (s.hack ? s.tagName : gameName(s.displayedVersion ?? s.version)) : '';
-    const known = SOURCE_GAMES.includes(g) || HACK_GAMES.includes(g);
-    trGame = known ? g : OTHER_GAME; trGameOther = known ? '' : (g && !/^Game \d+$/.test(g) ? g : '');
+    const g = det ? det.game : '';
+    trGame = det && det.known ? g : OTHER_GAME; trGameOther = det && det.known ? '' : (g && !/^Game \d+$/.test(g) ? g : '');
   }
   const gs = $('#tr-game');
   if (!gs.options.length) gs.innerHTML = SOURCE_GAMES.map(g => `<option value="${esc(g)}">${esc(g)}</option>`).join('')
@@ -996,107 +1176,232 @@ function renderTrOptions() {
     + `<option value="${esc(OTHER_GAME)}">Other (type a name)…</option>`;
   gs.value = trGame;
   const oi = $('#tr-game-other'); oi.hidden = trGame !== OTHER_GAME; if (oi.value !== trGameOther) oi.value = trGameOther;
+  $('#tr-src').hidden = !(det && (trChange || !det.known || (trGame === OTHER_GAME && !srcGameName())));
   $$('#tr-mode button').forEach(b => { b.classList.toggle('on', b.dataset.mode === trMode); b.disabled = !!(s && s.hack) && b.dataset.mode === 'transfer'; });
-  $('#tr-explain').innerHTML = s && s.hack
-    ? `<b>Copy only.</b> PokéBank can read ${esc(s.gameLabel)} saves but can't write them back, so Transfer is off. The save is never changed. Legality isn't checked for ROM hacks.${s.flagCount ? ` <span class="muted">${s.flagCount} Pokémon ${s.flagCount === 1 ? 'has' : 'have'} something with no standard equivalent; it's listed on their summary after copying.</span>` : ''}`
-    : trMode === 'copy'
-    ? '<b>Copy</b> puts a copy in PokéBank. The game save is <b>never changed</b>, so your emulator or console keeps its own save.'
-    : '<b>Transfer</b> moves the Pokémon out of the game save and into PokéBank, like real Pokémon HOME. Only PokéBank\'s copy of the save changes; you put the edited save back yourself.';
+  $('#tr-explain').innerHTML = s && s.hack ? "<b>Copy only</b>, your save won't be touched."
+    : trMode === 'copy' ? "<b>Copy</b> leaves the original where it is. Your save isn't touched."
+    : "<b>Move</b> takes it out of the save and puts it in PokéBank. Only PokéBank's copy of the save changes.";
+  const d = $('#tr-detect');
+  if (!det) { d.className = 'tr-detect empty'; d.innerHTML = 'No game save open yet. Open one above, or pick a recent save.'; return; }
+  const list = trList(), blocked = list.filter(p => p.blocked).length;
+  d.className = 'tr-detect' + (det.known ? '' : ' unsure');
+  const tag = srcGameName();
+  const main = det.known
+    ? `<span class="td-ok">✓</span><span><b>${esc(det.label)}</b> detected · ${esc(det.sample ? 'Sample save' : det.s.trainerName)} · ${list.length} Pokémon</span>`
+    : `<span class="td-ok warn">?</span><span><b>Couldn't tell which game this is</b> · ${esc(det.s.trainerName)} · ${list.length} Pokémon. Pick it below.</span>`;
+  const extra = det.hack ? [blocked ? `${blocked} can't be copied yet (eggs).` : '', det.s.flagCount ? `${det.s.flagCount} have details with no standard equivalent. See Conversion notes on their card.` : ''].filter(Boolean).join(' ') : '';
+  d.innerHTML = `<div class="td-main">${main}</div>${extra ? `<div class="td-extra">${esc(extra)}</div>` : ''}
+    <div class="td-tag">Copies are tagged ${tag ? `<span class="srctag">★ ${esc(tag)}</span>` : '<b>(pick a game)</b>'} <button class="linkbtn" id="tr-change">${$('#tr-src').hidden ? 'Change' : 'Done'}</button></div>`;
 }
-$$('#tr-mode button').forEach(b => b.onclick = () => { if (b.disabled) return; trMode = b.dataset.mode; trPick = null; renderTransfer(); });
+$$('#tr-mode button').forEach(b => b.onclick = () => { if (b.disabled) return; trMode = b.dataset.mode; trPrune(); renderTransfer(); });
 $('#tr-game').onchange = e => { trGame = e.target.value; renderTransfer(); if (trGame === OTHER_GAME) $('#tr-game-other').focus(); };
-$('#tr-game-other').oninput = e => { trGameOther = e.target.value; };
+$('#tr-game-other').oninput = e => { trGameOther = e.target.value; renderTrSel(); };
+$('#tr-detect').onclick = e => { if (e.target.closest('#tr-change')) { trChange = $('#tr-src').hidden; renderTransfer(); } };
+
+/* ---- recent saves ---- */
+function renderRecent() {
+  const m = recentMap(), all = [...Object.values(saves), ...Object.values(hackSaves)].sort((a, b) => (m[b.id] || 0) - (m[a.id] || 0));
+  $('#tr-recent').hidden = !all.length;
+  const html = all.map(s => `<span class="rchip${s.id === trSave ? ' on' : ''}" data-id="${esc(s.id)}"><button class="rc-b"><b>${isSampleSave(s) ? 'Sample save' : esc(s.trainerName || 'Save')}</b><small>${esc(saveLabel(s))}${s.hack ? ' · ROM hack' : ''}</small></button>${s.hack ? '<span class="rc-x" role="button" title="Forget this save on this device" aria-label="Forget this save">×</span>' : ''}</span>`).join('');
+  const l = $('#tr-recent-list'); if (l._html !== html) { l.innerHTML = html; l._html = html; }
+}
+$('#tr-recent-list').onclick = e => {
+  const chip = e.target.closest('.rchip'); if (!chip) return;
+  const id = chip.dataset.id;
+  if (e.target.closest('.rc-x')) {
+    if (!confirm("Forget this save on this device? Your original file isn't touched.")) return;
+    delete hackSaves[id]; forgetHack(id); forgetRecent(id);
+    if (trSave === id) { trSave = Object.keys(saves)[0] || Object.keys(hackSaves)[0] || null; svIdx = 0; trReset(); }
+    return renderTransfer();
+  }
+  trSave = id; svIdx = 0; trReset(); touchRecent(id); renderTransfer();
+};
+
+/* ---- drawing ---- */
 function renderTransfer() {
-  renderTrOptions();
-  const sel = $('#tr-save');
-  const all = [...Object.values(saves), ...Object.values(hackSaves)];
-  const opts = all.map(s => `<option value="${esc(s.id)}">${isSampleSave(s) ? `Sample save (${esc(saveLabel(s))})` : `${esc(s.trainerName)} · ${esc(saveLabel(s))}`}</option>`).join('') || '<option>No save open</option>';
-  if (sel.innerHTML !== opts) sel.innerHTML = opts;
-  $('#tr-empty').hidden = all.length > 0;
-  if (trSave) sel.value = trSave;
-  const list = trList();
-  const sb = trBoxList();
+  const det = trDetect();
+  renderTrOptions(det);
+  renderRecent();
+  trPrune();
+  const list = trList(), sb = trBoxList();
   if (svIdx >= sb.length) svIdx = 0;
   const svBox = sb[svIdx];
   $('#sv-boxname').textContent = svBox ? `${svBox.name} · ${inBox(list, svBox.id).length}` : '—';
-  // patch only the slots that changed (a tap only moves the highlight), so sprites don't flash
-  const svHtml = gridHtml(list, svBox, { src: 'save' }), bkHtmlFor = b => gridHtml(pkms, b, { src: 'bank' });
+  // patch only the slots that changed (a tap only moves the highlight / check), so sprites never flash
+  const fid = src => trFocus && trFocus.src === src ? trFocus.id : null;
+  const svHtml = gridHtml(list, svBox, { src: 'save', selSet: trSel, focusId: fid('save'), info: true, dimFn: p => !!trWhyNot(p) });
   if (!patchSlots($('#sv-grid'), svHtml)) $('#sv-grid').innerHTML = svHtml;
   const hb = homeBoxes();
   if (bkIdx >= hb.length) bkIdx = 0;
   const bkBox = hb[bkIdx];
   $('#bk-boxname').textContent = bkBox ? `${bkBox.name} · ${inBox(pkms, bkBox.id).length}` : '—';
-  const bkHtml = bkHtmlFor(bkBox);
+  const bkHtml = gridHtml(pkms, bkBox, { src: 'bank', focusId: fid('bank'), info: true });
   if (!patchSlots($('#bk-grid'), bkHtml)) $('#bk-grid').innerHTML = bkHtml;
   const wall = wallOf(bkBox); if ($('#bk-grid').parentElement.style.background !== wall) $('#bk-grid').parentElement.style.background = wall;
-  $('#to-bank').disabled = !(trPick && trPick.src === 'save');
-  $('#to-game').disabled = !(trMode === 'transfer' && trPick && trPick.src === 'bank');
-  const arrow = trPick ? (trPick.src === 'save' ? $('#to-bank') : $('#to-game')) : null;
-  $$('.tr-mid button').forEach(b => b.classList.toggle('ready', b === arrow));
-  $('#tr-hint').innerHTML = trPick
-    ? `<span class="tr-sel"><img src="${sprite(trPick.p)}" alt=""><span><b>${esc(spName(trPick.p))}</b> Lv. ${trPick.p.level}${trPick.p.isShiny ? ' ★' : ''}<br>${trPick.src === 'save' ? `${trMode === 'copy' ? 'Copy' : 'Transfer'}: game → PokéBank <b>${esc(bkBox ? bkBox.name : '')}</b>` : `PokéBank → game <b>${esc(svBox ? svBox.name : '')}</b>`}</span></span>
-       ${trPick.src === 'bank' && trMode === 'copy' ? '<span class="muted">Switch to Transfer to put a Pokémon back into the game save.</span>' : `<button class="primary tr-go" id="tr-go">${trPick.src === 'save' ? (trMode === 'copy' ? 'Copy to PokéBank ▶' : 'Transfer to PokéBank ▶') : '◀ Move to game'}</button>`}`
-    : (trMode === 'copy' ? 'Tap a Pokémon in the game, then tap the glowing arrow (or the Copy button). The game save is not changed.' : 'Tap a Pokémon on either side, then tap the glowing arrow (or the Move button) to send it to the box shown on the other side.');
-  if ($('#tr-go')) $('#tr-go').onclick = () => doTransfer(trPick.src === 'save' ? 'bank' : 'game');
+  renderTrSel();
 }
-// one delegated tap handler per grid (set once), so patched slots never need re-binding
-$('#sv-grid').onclick = e => { const el = e.target.closest('.slot[data-id]'); if (el) pickTransfer(trList().find(p => p.id === el.dataset.id), 'save'); };
-$('#bk-grid').onclick = e => { const el = e.target.closest('.slot[data-id]'); if (el) pickTransfer(pkms.find(p => p.id === el.dataset.id), 'bank'); };
-function pickTransfer(p, src) {
-  if (!p) return;
-  trPick = (trPick && trPick.p.id === p.id) ? null : { p, src };
+const trSelBtnLabel = id => trSel.has(id) ? '✓ Selected · tap to remove' : 'Select';
+function trActions(p, src) {
+  const acts = [];
+  if (src === 'save') {
+    if (!trWhyNot(p)) acts.push({ id: 'sel', cls: trSel.has(p.id) ? 'on' : '', label: trSelBtnLabel(p.id), fn: b => { pkSelTap(trSel, trCtx, p.id, [], null); renderTransfer(); if (b && b.isConnected) { b.textContent = trSelBtnLabel(p.id); b.classList.toggle('on', trSel.has(p.id)); } } });
+  } else if (trMode === 'transfer' && !hackSaves[trSave]) {
+    const sb = trBoxList(), box = sb[svIdx];
+    if (box && Number(box.id) >= 0) acts.push({ id: 'back', label: `◀ Put back in the game's ${box.name}`, fn: () => { closeSheet(); trPutBack(p); } });
+  }
+  return acts;
+}
+function renderTrSel() {
+  const list = trList(), sel = trSelList(), n = sel.length, copy = trMode === 'copy';
+  const hb = homeBoxes(), bkBox = hb[bkIdx];
+  $('#tr-count').textContent = n ? `${n} selected` : 'Nothing selected yet';
+  const pickable = trOrder().filter(id => !trWhyNot(list.find(p => p.id === id)));
+  const allOn = pickable.length > 0 && pickable.every(id => trSel.has(id));
+  const all = $('#tr-all'); all.textContent = allOn ? 'Unselect box' : 'Select all in box'; all.disabled = !pickable.length;
+  $('#tr-range').classList.toggle('on', trCtx.range);
+  $('#tr-range').textContent = trCtx.range ? '↔ Tap the last one' : '↔ Range';
+  const fp = trFocusP(); $('#tr-details').disabled = !fp;
+  pkTray($('#tr-tray'), sel);
+  $('#tr-tray-wrap').classList.toggle('has', n > 0);
+  const plan = trPlan(n), warn = $('#tr-warn');
+  let w = '', cls = '';
+  if (!bkBox) { w = 'No PokéBank box to put them in.'; cls = 'bad'; }
+  else if (plan.short > 0) { w = `Not enough room: ${n} need slots, but only ${plan.slots.length} are free from ${bkBox.name} onward. Pick fewer, or free up some space.`; cls = 'bad'; }
+  else if (n && plan.slots.some(s => s.bi !== bkIdx)) {
+    const per = []; plan.slots.forEach(s => { const e = per.find(x => x.b === s.box); e ? e.n++ : per.push({ b: s.box, n: 1 }); });
+    w = `${bkBox.name} doesn't have room for all ${n}: ` + per.map(x => `${x.n} in ${x.b.name}`).join(', ') + '.'; cls = 'note';
+  }
+  if (n && !srcGameName()) { w = 'Pick the source game first (tap Change above).'; cls = 'bad'; }
+  warn.hidden = !w; warn.className = 'tr-warn ' + cls; if (warn.textContent !== w) warn.textContent = w;
+  const go = $('#tr-go');
+  go.classList.toggle('move', !copy);
+  go.disabled = !!trBusy || !n || plan.short > 0 || !srcGameName() || !bkBox;
+  go.textContent = trBusy || (n ? `${copy ? 'Copy' : 'Move'} ${n} to ${bkBox ? bkBox.name : 'PokéBank'}` : `Pick Pokémon to ${copy ? 'copy' : 'move'}`);
+  const p = fp;
+  pkPanel($('#tr-panel'), p, { actions: p ? trActions(p, trFocus.src) : [], empty: 'Click a Pokémon to see it here.<br><small>Hover for a bigger picture.</small>' });
+  if (p && $('#pk-sheet') && !$('#sheet').hidden) pkPanel($('#pk-sheet'), p, { actions: trActions(p, trFocus.src) });
+}
+function trOpenSheet() { const p = trFocusP(); if (p) pkSheet(p, trActions(p, trFocus.src)); }
+
+/* ---- taps: tap selects (game side) / previews (PokéBank side); ⓘ and long-press open the details sheet ---- */
+const trLong = { t: null, x: 0, y: 0, suppress: false };
+function trTap(e, src) {
+  if (trLong.suppress) return;
+  const el = e.target.closest('.slot[data-id]'); if (!el) return;
+  const p = (src === 'save' ? trList() : pkms).find(q => q.id === el.dataset.id); if (!p) return;
+  const wasFocus = trFocus && trFocus.id === p.id && trFocus.src === src;
+  if (e.target.closest('.ib') && wasFocus) { trOpenSheet(); return; }
+  trFocus = { id: p.id, src };
+  if (src === 'save') {
+    const why = trWhyNot(p);
+    if (why) toast(why, 4500);
+    else pkSelTap(trSel, trCtx, p.id, trOrder(), e, id => !trWhyNot(trList().find(q => q.id === id)));
+  }
   renderTransfer();
 }
+$('#sv-grid').onclick = e => trTap(e, 'save');
+$('#bk-grid').onclick = e => trTap(e, 'bank');
+[['#sv-grid', 'save'], ['#bk-grid', 'bank']].forEach(([sel, src]) => {
+  const g = $(sel), stop = () => { clearTimeout(trLong.t); trLong.t = null; };
+  g.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    const el = e.target.closest('.slot[data-id]'); if (!el) return;
+    trLong.x = e.clientX; trLong.y = e.clientY; clearTimeout(trLong.t);
+    trLong.t = setTimeout(() => {
+      trLong.t = null; trLong.suppress = true;
+      const p = (src === 'save' ? trList() : pkms).find(q => q.id === el.dataset.id); if (!p) return;
+      trFocus = { id: p.id, src }; renderTransfer(); trOpenSheet();
+      if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+    }, 450);
+  }, { passive: true });
+  g.addEventListener('pointermove', e => { if (trLong.t && Math.hypot(e.clientX - trLong.x, e.clientY - trLong.y) > 10) stop(); }, { passive: true });
+  g.addEventListener('pointerup', () => { stop(); if (trLong.suppress) setTimeout(() => trLong.suppress = false, 350); }, { passive: true });
+  g.addEventListener('pointercancel', stop, { passive: true });
+  g.addEventListener('contextmenu', e => e.preventDefault());
+});
+$('#tr-all').onclick = () => {
+  const list = trList(), ids = trOrder().filter(id => !trWhyNot(list.find(p => p.id === id)));
+  const allOn = ids.every(id => trSel.has(id));
+  ids.forEach(id => allOn ? trSel.delete(id) : trSel.add(id));
+  renderTransfer();
+};
+$('#tr-range').onclick = () => { trCtx.range = !trCtx.range; renderTrSel(); };
+$('#tr-details').onclick = () => trOpenSheet();
+$('#tr-tray').onclick = e => {
+  const c = e.target.closest('.chip2'); if (!c) return;
+  if (e.target.closest('.cx')) trSel.delete(c.dataset.id); else trFocus = { id: c.dataset.id, src: 'save' };
+  renderTransfer();
+};
 const step = (i, n, d) => n ? (i + d + n) % n : 0;
 $('#sv-prev').onclick = () => { svIdx = step(svIdx, trBoxList().length, -1); renderTransfer(); };
 $('#sv-next').onclick = () => { svIdx = step(svIdx, trBoxList().length, 1); renderTransfer(); };
 $('#bk-prev').onclick = () => { bkIdx = step(bkIdx, homeBoxes().length, -1); renderTransfer(); };
 $('#bk-next').onclick = () => { bkIdx = step(bkIdx, homeBoxes().length, 1); renderTransfer(); };
-$('#tr-save').onchange = e => { trSave = e.target.value; svIdx = 0; trPick = null; renderTransfer(); };
+$('#bk-boxname').onclick = () => pickBox('Put them in which PokéBank box?', box => { bkIdx = Math.max(0, homeBoxes().findIndex(b => b.id === box.id)); renderTransfer(); });
 $('#tr-refresh').onclick = async () => { await load(); renderTransfer(); };
-// Transfer tab: open a game save (official or Pokémon Unbound) and show its boxes beside the bank
+// open a game save (official, or a ROM hack like Pokémon Unbound), or import a single Pokémon file
 $('#tr-open').onclick = () => $('#tr-open-file').click();
 $('#tr-open-file').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) await importSaves(files); };
+$('#tr-open-pk').onclick = () => $('#tr-pk-file').click();
+$('#tr-pk-file').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = ''; if (!files.length) return;
+  const saveFiles = files.filter(isSaveFile), pkFiles = files.filter(f => !isSaveFile(f));
+  if (saveFiles.length) await importSaves(saveFiles);
+  if (pkFiles.length) { await importPkFiles(pkFiles, homeBoxes()[bkIdx]); renderTransfer(); }
+};
 
 function freeSlot(list, boxId, count) { const used = new Set(inBox(list, boxId).map(p => p.boxSlot)); for (let i = 0; i < count; i++) if (!used.has(i)) return i; return -1; }
 async function movePkm(p, sourceSaveId, targetSaveId, targetBoxId, slot) {
   await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: [p.id], sourceSaveId, targetSaveId, targetBoxId: String(targetBoxId), targetBoxSlots: [slot], attached: false }));
   await commit();
 }
-/* Bring one Pokémon from a game save into PokéBank. Copy = clone it, then detach the clone from the save
-   (so nothing is ever written to or synced with the save). Transfer = the normal PKVault move. Either way the
-   new PokéBank Pokémon is tagged with the source game. */
-async function importToBank(p, copy) {
+/* Bring Pokémon from a game save into PokéBank, filling the next empty slots from the chosen box and spilling into the
+   following boxes. Copy = clone each one, then detach the clone from the save (nothing is ever written to or synced with
+   the save). Move = the normal PKVault move. Either way every new PokéBank Pokémon is tagged with the source game. */
+async function bringToBank(list, copy) {
   const game = srcGameName();
   if (!game) return toast('Pick or type the source game first');
-  const box = homeBoxes()[bkIdx];
-  if (!box) return toast('No PokéBank box to put it in');
-  const slot = freeSlot(pkms, box.id, box.slotCount || 30);
-  if (slot < 0) return toast('That Bank box is full');
-  if (p.blocked) return toast(p.blocked, 5000);
-  if (p.hack && !copy) return toast('ROM hack saves are Copy only');
-  if (copy ? p.canMoveAttachedToMain === false : p.canMoveToMain === false) return toast(`${spName(p)} can't be ${copy ? 'copied' : 'moved'} out of this save (egg or shadow Pokémon)`, 4500);
-  const dup = pkms.find(q => !q.isExternal && q.species === p.species && q.pid === p.pid && q.tid === p.tid && q.sid === p.sid);
-  if (dup && !confirm(`${spName(p)} looks like one you already have in PokéBank (same Pokémon, same trainer ID${srcTagOf(dup) ? ', from ' + srcTagOf(dup).game : ''}). ${copy ? 'Copy' : 'Transfer'} it again anyway?`)) return;
+  if (!list.length) return;
+  const plan = trPlan(list.length);
+  if (plan.short > 0) return toast(`Not enough free slots from ${plan.slots.length ? plan.slots[0].box.name : 'that box'} onward`, 5000);
+  const why = list.map(trWhyNot).find(Boolean);
+  if (why) return toast(why, 5000);
+  const dups = list.filter(p => pkms.some(q => !q.isExternal && q.species === p.species && q.pid === p.pid && q.tid === p.tid && q.sid === p.sid));
+  if (dups.length) {
+    const first = dups[0], t = srcTagOf(pkms.find(q => !q.isExternal && q.species === first.species && q.pid === first.pid && q.tid === first.tid && q.sid === first.sid));
+    const who = dups.length === 1 ? spName(first) + ' looks like one' : `${dups.length} of these look like ones`;
+    if (!confirm(`${who} you already have in PokéBank (same Pokémon, same trainer ID${t ? ', from ' + t.game : ''}). ${copy ? 'Copy' : 'Move'} ${dups.length === 1 && list.length === 1 ? 'it' : 'them'} again anyway?`)) return;
+  }
   await moveQueue; // let any box moves finish saving first
-  const before = new Set(pkms.map(q => q.id));
-  const from = (trSaveObj() || {}).trainerName || '';
-  if (p.hack) return importHackToBank(p, box, game, from, before);
-  await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: [p.id], sourceSaveId: Number(trSave), targetSaveId: null, targetBoxId: String(box.id), targetBoxSlots: [slot], attached: copy }));
+  const before = new Set(pkms.map(q => q.id)), from = (trSaveObj() || {}).trainerName || '';
+  const made = [];
+  if (list[0].hack) {
+    for (let i = 0; i < list.length; i++) {
+      trBusy = `Copying ${i + 1} of ${list.length}…`; renderTrSel();
+      try {
+        const r = await importHackToBank(list[i], plan.slots[i].box, game, from, before);
+        r.made.forEach(q => { before.add(q.id); made.push(q); });
+      } catch (e) { if (made.length) { await load().catch(() => {}); throw new Error(`copied ${made.length} of ${list.length}, then: ${e.message}`); } throw e; }
+    }
+    return { made, first: plan.slots[0] };
+  }
+  const groups = new Map();
+  list.forEach((p, i) => { const s = plan.slots[i], g = groups.get(s.box.id) || { box: s.box, ids: [], slots: [] }; g.ids.push(p.id); g.slots.push(s.slot); groups.set(s.box.id, g); });
+  for (const g of groups.values()) await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: g.ids, sourceSaveId: Number(trSave), targetSaveId: null, targetBoxId: String(g.box.id), targetBoxSlots: g.slots, attached: copy }));
   const fresh = await api('api/vault/storage/main/pkm-version');
-  const made = fresh.filter(q => !before.has(q.id));
-  if (copy && made.length) {
-    try { await api('api/vault/storage/main/pkm/detach-save', J('PUT', { pkmVariantIds: made.map(q => q.id) })); }
+  const news = fresh.filter(q => !before.has(q.id));
+  if (copy && news.length) {
+    try { await api('api/vault/storage/main/pkm/detach-save', J('PUT', { pkmVariantIds: news.map(q => q.id) })); }
     catch (e) { // never leave a clone linked to the save: undo the unsaved session
       await api('api/vault/storage/action', { method: 'DELETE' }).catch(() => {});
-      throw new Error('Could not detach the copy from the save, so nothing was copied (' + e.message + ')');
+      throw new Error('Could not detach the copies from the save, so nothing was copied (' + e.message + ')');
     }
   }
   await commit();
   const tags = srcTags(), at = new Date().toISOString();
-  made.forEach(q => { tags[q.id] = { game, mode: copy ? 'copy' : 'transfer', at, from, pid: q.pid, tid: q.tid, sid: q.sid, species: q.species }; });
+  news.forEach(q => { tags[q.id] = { game, mode: copy ? 'copy' : 'transfer', at, from, pid: q.pid, tid: q.tid, sid: q.sid, species: q.species }; });
   await saveMeta();
-  return { box, made };
+  return { made: news, first: plan.slots[0] };
 }
 /* A ROM hack Pokémon: converted to a PK9 in the browser (unbound.js) and imported through pkmaker, which
    validates it with PKHeX and stores it in PokéBank. Nothing is written to the hack save. */
@@ -1112,32 +1417,36 @@ async function importHackToBank(p, box, game, from, before) {
   await saveMeta();
   return { box, made };
 }
-async function doTransfer(dir) {
-  if (!trPick) return;
-  const p = trPick.p;
+async function trGo() {
+  const list = trSelList(), copy = trMode === 'copy';
+  if (!list.length || trBusy) return;
+  trBusy = copy ? 'Copying…' : 'Moving…'; renderTrSel();
   try {
-    if (dir === 'bank') {
-      const copy = trMode === 'copy';
-      const r = await importToBank(p, copy);
-      if (!r) return;
-      toast(copy ? `${spName(p)} copied to ${r.box.name} · tagged ${srcGameName()} · game save untouched` : `${spName(p)} moved to ${r.box.name} · tagged ${srcGameName()}`, 4500);
-    } else {
-      if (trMode !== 'transfer') return toast('Switch to Transfer to put a Pokémon back into the game save');
-      if (hackSaves[trSave]) return toast('ROM hack saves are Copy only');
-      const sb = saveBoxes(savePkms[trSave] || []);
-      const box = sb[svIdx];
-      if (!box || Number(box.id) < 0) return toast('Pick a normal game box on the left');
-      const slot = freeSlot(savePkms[trSave] || [], box.id, box.slotCount);
-      if (slot < 0) return toast('That game box is full');
-      await movePkm(p, null, Number(trSave), box.id, slot);
-      toast(`${spName(p)} moved to the game's ${box.name} (in PKVault's session; use PKVault to write the save file)`, 5000);
+    const r = await bringToBank(list, copy);
+    if (r) {
+      const n = r.made.length, hb = homeBoxes();
+      trSel.clear(); trCtx.anchor = null; if (r.first) bkIdx = r.first.bi;
+      trBusy = ''; await load(); renderTransfer();
+      toast(copy ? `${n === 1 ? spName(list[0]) : n + ' Pokémon'} copied to ${(hb[bkIdx] || {}).name || 'PokéBank'} · tagged ${srcGameName()} · game save untouched`
+                 : `${n === 1 ? spName(list[0]) : n + ' Pokémon'} moved to ${(hb[bkIdx] || {}).name || 'PokéBank'} · tagged ${srcGameName()}`, 5000);
     }
-    trPick = null;
-    await load(); renderTransfer();
-  } catch (e) { toast((dir === 'bank' ? (trMode === 'copy' ? 'Copy failed: ' : 'Transfer failed: ') : 'Move failed: ') + e.message, 5000); await load().catch(() => {}); renderTransfer(); }
+  } catch (e) { toast((copy ? 'Copy failed: ' : 'Move failed: ') + e.message, 6000); await load().catch(() => {}); }
+  trBusy = ''; renderTransfer();
 }
-$('#to-bank').onclick = () => doTransfer('bank');
-$('#to-game').onclick = () => doTransfer('game');
+async function trPutBack(p) {
+  if (trMode !== 'transfer') return toast('Switch to Move to put a Pokémon back into the game save');
+  if (hackSaves[trSave]) return toast('ROM hack saves are Copy only');
+  try {
+    const sb = saveBoxes(savePkms[trSave] || []), box = sb[svIdx];
+    if (!box || Number(box.id) < 0) return toast('Pick a normal game box on the left');
+    const slot = freeSlot(savePkms[trSave] || [], box.id, box.slotCount);
+    if (slot < 0) return toast('That game box is full');
+    await movePkm(p, null, Number(trSave), box.id, slot);
+    toast(`${spName(p)} moved to the game's ${box.name} (in PKVault's session; use PKVault to write the save file)`, 5000);
+    trFocus = null; await load(); renderTransfer();
+  } catch (e) { toast('Move failed: ' + e.message, 5000); await load().catch(() => {}); renderTransfer(); }
+}
+$('#tr-go').onclick = trGo;
 
 /* ---------- dex (offline data from PKVault static-data + PokeAPI CSV, bundled locally) ---------- */
 let dexCache = null, dexData = null, dexList = 'national';
@@ -1327,7 +1636,7 @@ $('#create').onsubmit = async ev => {
   btn.disabled = false;
 };
 
-load().then(() => {
+load().then(restoreHackSaves).then(() => {
   const [h, extra] = location.hash.replace('#', '').split('/');
   if (h && $('#scr-' + h)) show(h);
   else if (h === 'create' || !$('#scr-create').hidden) initCreate();
