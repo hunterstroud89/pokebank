@@ -1619,6 +1619,8 @@ async function movePkm(p, sourceSaveId, targetSaveId, targetBoxId, slot) {
 /* Bring Pokémon from a game save into PokéBank, filling the next empty slots from the chosen box and spilling into the
    following boxes. Copy = clone each one, then detach the clone from the save (nothing is ever written to or synced with
    the save). Move = the normal PKVault move. Either way every new PokéBank Pokémon is tagged with the source game. */
+// same Pokémon: PKVault's idBase (PID + IVs, so an evolved one still counts), else species + PID + trainer IDs
+const samePkm = (q, p) => !q.isExternal && (q.idBase && p.idBase ? q.idBase === p.idBase : q.species === p.species && q.pid === p.pid && q.tid === p.tid && q.sid === p.sid);
 async function bringToBank(list, copy) {
   const game = srcGameName();
   if (!game) return toast('Pick or type the source game first');
@@ -1627,9 +1629,9 @@ async function bringToBank(list, copy) {
   if (plan.short > 0) return toast(`Not enough free slots from ${plan.slots.length ? plan.slots[0].box.name : 'that box'} onward`, 5000);
   const why = list.map(trWhyNot).find(Boolean);
   if (why) return toast(why, 5000);
-  const dups = list.filter(p => pkms.some(q => !q.isExternal && q.species === p.species && q.pid === p.pid && q.tid === p.tid && q.sid === p.sid));
+  const dups = list.filter(p => pkms.some(q => samePkm(q, p)));
   if (dups.length) {
-    const first = dups[0], t = srcTagOf(pkms.find(q => !q.isExternal && q.species === first.species && q.pid === first.pid && q.tid === first.tid && q.sid === first.sid));
+    const first = dups[0], t = srcTagOf(pkms.find(q => samePkm(q, first)));
     const who = dups.length === 1 ? spName(first) + ' looks like one' : `${dups.length} of these look like ones`;
     if (!confirm(`${who} you already have in PokéBank (same Pokémon, same trainer ID${t ? ', from ' + t.game : ''}). ${copy ? 'Copy' : 'Move'} ${dups.length === 1 && list.length === 1 ? 'it' : 'them'} again anyway?`)) return;
   }
@@ -1646,16 +1648,26 @@ async function bringToBank(list, copy) {
     }
     return { made, first: plan.slots[0] };
   }
+  // PKVault treats Pokémon with the same idBase (same PID + IVs, e.g. one evolution line in a test save) as one Pokémon, and
+  // folds them together inside a single move call. So each call only carries one of each idBase; the rest go in later calls.
   const groups = new Map();
-  list.forEach((p, i) => { const s = plan.slots[i], g = groups.get(s.box.id) || { box: s.box, ids: [], slots: [] }; g.ids.push(p.id); g.slots.push(s.slot); groups.set(s.box.id, g); });
-  for (const g of groups.values()) await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: g.ids, sourceSaveId: Number(trSave), targetSaveId: null, targetBoxId: String(g.box.id), targetBoxSlots: g.slots, attached: copy }));
-  const fresh = await api('api/vault/storage/main/pkm-version');
-  const news = fresh.filter(q => !before.has(q.id));
-  if (copy && news.length) {
-    try { await api('api/vault/storage/main/pkm/detach-save', J('PUT', { pkmVariantIds: news.map(q => q.id) })); }
-    catch (e) { // never leave a clone linked to the save: undo the unsaved session
-      await api('api/vault/storage/action', { method: 'DELETE' }).catch(() => {});
-      throw new Error('Could not detach the copies from the save, so nothing was copied (' + e.message + ')');
+  list.forEach((p, i) => {
+    const s = plan.slots[i], base = p.idBase || p.id;
+    let round = 0; while (groups.has(round + '|' + s.box.id) && groups.get(round + '|' + s.box.id).bases.has(base)) round++;
+    const k = round + '|' + s.box.id, g = groups.get(k) || { box: s.box, ids: [], slots: [], bases: new Set(), round };
+    g.ids.push(p.id); g.slots.push(s.slot); g.bases.add(base); groups.set(k, g);
+  });
+  const calls = [...groups.values()], rounds = Math.max(...calls.map(g => g.round)) + 1, news = [];
+  for (let r = 0; r < rounds; r++) { // each round is moved, then its copies detached, before the next round's twins go in
+    for (const g of calls.filter(g => g.round === r)) await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: g.ids, sourceSaveId: Number(trSave), targetSaveId: null, targetBoxId: String(g.box.id), targetBoxSlots: g.slots, attached: copy }));
+    const fresh = await api('api/vault/storage/main/pkm-version');
+    const made = fresh.filter(q => !before.has(q.id)); made.forEach(q => before.add(q.id)); news.push(...made);
+    if (copy && made.length) {
+      try { await api('api/vault/storage/main/pkm/detach-save', J('PUT', { pkmVariantIds: made.map(q => q.id) })); }
+      catch (e) { // never leave a clone linked to the save: undo the unsaved session
+        await api('api/vault/storage/action', { method: 'DELETE' }).catch(() => {});
+        throw new Error('Could not detach the copies from the save, so nothing was copied (' + e.message + ')');
+      }
     }
   }
   await commit();
