@@ -3,22 +3,44 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#16b3a6">
 <title>PokéBank Home</title>
-<link rel="stylesheet" href="style.css?v=1797000000"></head>
+<link rel="stylesheet" href="style.css?v=1797010000"></head>
 <body>
 <div id="app">
   <!-- MENU -->
   <section class="screen" id="scr-menu">
-    <div class="menu-bg"></div>
-    <header class="menu-head"><span class="ball lg"></span><h1>Poké<b>Bank</b> <span>Home</span></h1></header>
-    <nav class="menu-list">
-      <button class="menu-item" data-screen="boxes"><span class="mi-ic boxes-ic"></span><span class="mi-t">Boxes</span><span class="mi-s" id="menu-count"></span></button>
-      <button class="menu-item" data-screen="dex"><span class="mi-ic dex-ic"></span><span class="mi-t">Pokédex</span><span class="mi-s" id="menu-dex"></span></button>
-      <button class="menu-item" data-screen="transfer"><span class="mi-ic transfer-ic"></span><span class="mi-t">Transfer</span><span class="mi-s">Game ⇄ Bank</span></button>
-      <button class="menu-item" data-screen="stats"><span class="mi-ic stats-ic"></span><span class="mi-t">Statistics</span><span class="mi-s" id="menu-stats"></span></button>
-      <button class="menu-item" data-screen="create"><span class="mi-ic create-ic"></span><span class="mi-t">Create</span><span class="mi-s">PKHeX maker</span></button>
-      <button class="menu-item" data-screen="3ds"><span class="mi-ic ds-ic"></span><span class="mi-t">3DS app</span><span class="mi-s">Install with FBI</span></button>
-    </nav>
-    <footer class="menu-foot"><span id="menu-status">Connecting…</span></footer>
+    <div class="cubes" id="hm-cubes" aria-hidden="true"><div class="cube" style="--s:70px;--x:6%;--y:12%;--d:38s;--o:0.6"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="cube" style="--s:46px;--x:84%;--y:8%;--d:30s;--o:0.5"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="cube" style="--s:96px;--x:88%;--y:42%;--d:46s;--o:0.4"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="cube" style="--s:54px;--x:12%;--y:58%;--d:34s;--o:0.55"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="cube" style="--s:34px;--x:46%;--y:80%;--d:26s;--o:0.5"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="cube" style="--s:80px;--x:70%;--y:76%;--d:42s;--o:0.45"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="cube" style="--s:28px;--x:30%;--y:26%;--d:24s;--o:0.5"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="hm-wrap">
+      <header class="menu-head"><span class="ball lg"></span><h1>Poké<b>Bank</b> <span>Home</span></h1></header>
+      <section class="hm-trainer" aria-label="Trainer">
+        <div class="hm-avatar" title="Avatars are coming later"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.2"/><path d="M3.5 21c.6-4.6 4-7 8.5-7s7.9 2.4 8.5 7z"/></svg><em>soon</em></div>
+        <div class="hm-tinfo"><div class="hm-name" id="hm-name">Trainer</div><div class="hm-sub" id="hm-sub">PokéBank trainer</div>
+          <div class="hm-stats"><div><b id="hm-n-pk">–</b><span>Pokémon</span></div><div><b id="hm-n-box">–</b><span>Boxes</span></div><div><b id="hm-n-shiny">–</b><span>Shiny</span></div><div><b id="hm-n-save">–</b><span>Saves</span></div></div></div>
+      </section>
+      <div class="hm-tip" id="hm-tip" role="note" hidden><b>TIP</b><span id="hm-tip-t"></span><button id="hm-tip-x" aria-label="Dismiss tip">✕</button></div>
+      <nav class="hm-tiles">
+        <button class="hm-tile t-boxes" data-screen="boxes" data-view="all"><span class="hm-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#0f7f75" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18"/><circle cx="12" cy="14.5" r="1.6" fill="#0f7f75"/></svg></span><h2>Boxes</h2><p>All your boxes at a glance</p><span class="hm-cnt"><i id="menu-count"></i></span></button>
+        <button class="hm-tile t-transfer" data-screen="transfer"><span class="hm-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#c97a00" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/></svg></span><h2>Transfer</h2><p>Copy Pokémon between a game save and PokéBank</p><span class="hm-cnt"><i id="hm-c-save"></i></span></button>
+        <button class="hm-tile t-list" data-screen="boxes" data-view="list"><span class="hm-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#4a55b8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1.2" fill="#4a55b8"/><circle cx="4" cy="12" r="1.2" fill="#4a55b8"/><circle cx="4" cy="18" r="1.2" fill="#4a55b8"/></svg></span><h2>Pokémon List</h2><p>Every Pokémon in one sortable list</p><span class="hm-cnt"><i id="hm-c-list"></i></span></button>
+        <button class="hm-tile t-set" data-screen="settings"><span class="hm-ic"><svg viewBox="0 0 24 24" fill="none" stroke="#5c6f74" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></span><h2>Settings</h2><p>Name, look, tips, saves, 3DS link</p><span class="hm-cnt"><i>Device</i></span></button>
+      </nav>
+      <div class="hm-more">
+        <button data-screen="dex">📕 Pokédex <small id="menu-dex"></small></button>
+        <button data-screen="stats">📊 Statistics <small id="menu-stats"></small></button>
+        <button data-screen="create">＋ Create</button>
+        <button data-screen="3ds">🎮 3DS app</button>
+      </div>
+      <footer class="menu-foot"><i class="hm-dot"></i><span id="menu-status">Connecting…</span></footer>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="screen" id="scr-settings" hidden>
+    <header class="bar">
+      <button class="back" data-back="menu" aria-label="Back">‹</button>
+      <div class="bar-title">Settings</div>
+      <span></span>
+    </header>
+    <div class="view"><div class="set-wrap" id="settings-body"></div></div>
   </section>
 
   <!-- BOXES -->
@@ -227,8 +249,8 @@
   <div id="sheet-body"></div>
 </aside>
 <div class="toast" id="toast" hidden></div>
-<script src="vendor/qrcode.js?v=1797000000"></script>
+<script src="vendor/qrcode.js?v=1797010000"></script>
 <div class="pk-tip" id="pk-tip" hidden></div>
-<script src="unbound.js?v=1797000000"></script>
-<script src="app.js?v=1797000000"></script>
+<script src="unbound.js?v=1797010000"></script>
+<script src="app.js?v=1797010000"></script>
 </body></html>

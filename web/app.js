@@ -69,11 +69,78 @@ function show(id) {
   if (id === 'create') initCreate();
   if (id === 'stats') renderStats();
   if (id === '3ds') renderDs();
+  if (id === 'menu') { renderHome.visit++; renderHome.dismissed = false; renderHome(); }
+  if (id === 'settings') renderSettings();
   window.scrollTo(0, 0);
   history.replaceState(null, '', '#' + id);
 }
-$$('[data-screen]').forEach(b => b.onclick = () => { show(b.dataset.screen); if (b.classList.contains('menu-item') && b.dataset.screen === 'boxes') setBoxView('all'); }); // Boxes on the home screen opens the All view (every box)
+$$('[data-screen]').forEach(b => b.onclick = () => { show(b.dataset.screen); if (b.dataset.view && b.closest('#scr-menu')) setBoxView(b.dataset.view); }); // Home tiles: Boxes opens the All view (every box), Pokémon List opens the List view
 $$('[data-back]').forEach(b => b.onclick = () => show(b.dataset.back));
+
+/* ---------- home screen + settings (device-local choices live in localStorage) ---------- */
+const PREF = { get: (k, d) => { try { const v = localStorage.getItem('pokebank.' + k); return v === null ? d : v; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('pokebank.' + k, v); } catch {} } };
+const prefOn = (k, d) => PREF.get(k, d ? '1' : '0') === '1';
+function applyLook() {
+  document.documentElement.classList.toggle('calm', prefOn('calm', false));
+  const c = $('#hm-cubes'); if (c) c.hidden = !prefOn('cubes', true);
+}
+const TIPS = [
+  'Press and hold a Pokémon to pick it up, then drop it on another slot, box or the box strip. On a computer you can just drag it.',
+  'Tap ☑ in a box to select several Pokémon, then move, export or release them together.',
+  'Tap the box name to jump to any box. Hold it (or right-click) for Box options: rename, wallpaper, move, delete.',
+  'Open a Pokémon and use ‹ › (or the ← → keys) to flip through the rest of its box.',
+  'The summary shows what PKHeX thinks of a Pokémon. "Make legal" fixes only your PokéBank copy and shows you the changes first.',
+  'The ＋ button in a box adds a new box or imports a Pokémon file (.pk*).',
+  'The All view shows every box at once. The List view lists every Pokémon with sorting and filters.',
+  'Transfer copies Pokémon between a game save and PokéBank. Your game save is never overwritten by browsing.'
+];
+function renderHome() {
+  const name = PREF.get('name', '').trim() || (Object.values(saves).map(x => x && x.trainerName).find(Boolean)) || 'Trainer';
+  const hb = homeBoxes(), hp = homePkms(), ns = Object.keys(saves).length, nh = Object.keys(hackSaves || {}).length, sh = hp.filter(p => p.isShiny).length;
+  const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+  set('#hm-name', name);
+  set('#hm-sub', `PokéBank trainer · ${pkms.length || ns ? 'PKVault connected' : 'connecting…'}`);
+  set('#hm-n-pk', hp.length); set('#hm-n-box', hb.length); set('#hm-n-shiny', sh); set('#hm-n-save', ns + nh);
+  set('#menu-count', `${hb.length} box${hb.length === 1 ? '' : 'es'} · ${hp.length} Pokémon`);
+  set('#hm-c-save', ns + nh ? `${ns + nh} save${ns + nh === 1 ? '' : 's'} found` : 'No saves yet');
+  set('#hm-c-list', `${hp.length} Pokémon`);
+  // one tip per visit: the next one each time the home screen is shown; ✕ hides it until the next visit
+  const tip = $('#hm-tip');
+  if (prefOn('tips', true) && !renderHome.dismissed) {
+    if (renderHome.tipFor !== renderHome.visit) { renderHome.tipFor = renderHome.visit; PREF.set('tip', ((+PREF.get('tip', '-1') + 1) % TIPS.length)); }
+    set('#hm-tip-t', TIPS[+PREF.get('tip', '0') % TIPS.length]); tip.hidden = false;
+  } else tip.hidden = true;
+  applyLook();
+}
+renderHome.visit = 1;
+$('#hm-tip-x').onclick = () => { renderHome.dismissed = true; $('#hm-tip').hidden = true; };
+
+function renderSettings() {
+  const hp = homePkms(), ids = Object.keys(saves), hk = Object.keys(hackSaves || {});
+  const tog = (k, d, t, sub) => `<label class="set-row"><span><b>${t}</b><small>${sub}</small></span><input type="checkbox" data-pref="${k}" ${prefOn(k, d) ? 'checked' : ''}><i class="set-sw"></i></label>`;
+  $('#settings-body').innerHTML = `
+    <section class="set-card"><h4>You</h4>
+      <label class="set-row set-in"><span><b>Trainer name</b><small>Shown on the home screen. Kept on this device only.</small></span><input id="set-name" type="text" maxlength="20" placeholder="Trainer" value="${esc(PREF.get('name', ''))}" autocomplete="off"></label>
+    </section>
+    <section class="set-card"><h4>Look</h4>
+      ${tog('cubes', true, 'Floating cubes', 'The slow mint cubes behind the home screen.')}
+      ${tog('calm', false, 'Calm mode', 'Turns off cubes, the sprite bob and shiny sparkles. PokéBank also does this by itself if your device asks for reduced motion.')}
+      ${tog('tips', true, 'Tips on the home screen', 'One short tip at a time. Tap ✕ on a tip to hide it until your next visit.')}
+      <p class="set-note">Each box has its own wallpaper. Tap the box name (or hold it / right-click) and choose Box options.</p>
+    </section>
+    <section class="set-card"><h4>PKVault</h4>
+      <div class="set-kv"><span>Connection</span><b>${esc($('#menu-status').textContent)}</b></div>
+      <div class="set-kv"><span>In the Bank</span><b>${hp.length} Pokémon · ${homeBoxes().length} boxes</b></div>
+      <div class="set-kv"><span>Game saves</span><b>${ids.length + hk.length ? [...ids.map(i => isSampleSave(saves[i]) ? 'Sample save' : esc(saves[i].trainerName || 'Save') + ' (' + esc(saveLabel(saves[i])) + ')'), ...hk.map(i => esc(hackSaves[i].trainerName || 'ROM hack save'))].join(', ') : 'None found'}</b></div>
+      <p class="set-note">Your Pokémon live on your own server in PKVault; PokéBank only reads and edits them through it. Backups are PKVault's own, not something this page changes.</p>
+    </section>
+    <section class="set-card"><h4>3DS</h4>
+      <button class="pillbtn set-go" data-screen="3ds">Open the 3DS app page →</button>
+    </section>`;
+  $('#set-name').oninput = e => { PREF.set('name', e.target.value); };
+  $$('#settings-body [data-pref]').forEach(i => i.onchange = () => { PREF.set(i.dataset.pref, i.checked ? '1' : '0'); applyLook(); });
+  $$('#settings-body [data-screen]').forEach(b => b.onclick = () => show(b.dataset.screen));
+}
 
 /* ---------- data ---------- */
 async function loadNames() {
@@ -104,6 +171,7 @@ async function load() {
     $('#menu-status').textContent = `PKVault connected · ${pkms.length} in Bank · ${Object.keys(saves).length} save(s)`;
     $('#menu-count').textContent = `${pkms.length} stored`;
     $('#menu-stats').textContent = `${shinies} shiny`;
+    renderHome();
   } catch (e) { $('#menu-status').textContent = /Session expired/.test(e.message) ? e.message : 'PKVault unreachable (' + String(e.message).slice(0, 60) + ')'; console.error(e); }
   if (seq !== loadSeq) return;
   renderBoxes();
