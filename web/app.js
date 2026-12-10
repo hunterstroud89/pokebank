@@ -25,6 +25,7 @@ const WALLS = {
 };
 
 let names = null, banks = [], boxes = [], pkms = [], makerInfo = {}, saves = {}, savePkms = {}, meta = { boxes: {} };
+let trMode = 'copy', trGame = '', trGameOther = '', trGameFor = null;
 let boxIdx = 0, boxView = 'box', svIdx = 0, bkIdx = 0, trSave = null, trPick = null, dexMode = 'all', sumTab = 'info';
 let selMode = false, placing = false, selected = new Set();
 const filt = { type: '', shiny: '', game: '', ball: '', gender: '', gmax: false, alpha: false, lvMin: '', lvMax: '', src: '' };
@@ -93,7 +94,7 @@ async function load() {
     banks = bk; boxes = bx; pkms = pv; saves = sv;
     makerInfo = {};
     try { (await api('api/maker/pkm')).forEach(m => makerInfo[m.id] = m); } catch {}
-    try { meta = await api('api/maker/meta') || {}; meta.boxes = meta.boxes || {}; } catch { meta = { boxes: {} }; }
+    try { meta = await api('api/maker/meta') || {}; meta.boxes = meta.boxes || {}; meta.src = meta.src || {}; } catch { meta = { boxes: {}, src: {} }; }
     for (const id of Object.keys(saves)) {
       try { savePkms[id] = await api(`api/vault/storage/save/${id}/pkm`); } catch { savePkms[id] = []; }
     }
@@ -752,6 +753,7 @@ function openSummary(p) {
      <div class="sum-sub">No. ${String(p.species).padStart(4, '0')} ${esc(nm('species', p.species))} · Lv. ${p.level} ${genderSym(p.gender)}</div>
      <div>${types.map(typeChip).join('')}</div>
      <div class="sum-sub" style="margin-top:6px">${ballImg}${esc(ball)} · ${esc(gameName(p.version))} ${origin ? `<span class="origin" title="Origin mark: ${esc(origin[1])}">${esc(origin[0])}</span>` : ''}</div>
+     ${srcTagOf(p) ? `<div style="margin-top:6px"><span class="srctag" title="Source game">★ ${esc(srcTagOf(p).game)}</span> <span class="sum-sub">${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}</span></div>` : ''}
      ${m ? `<div style="margin-top:6px"><span class="legal ${m.legal ? 'y' : 'n'}">${m.legal ? 'Legal (PKHeX)' : 'Not legal'}</span></div>` : ''}
     </div></div>
    <div class="tabs"><button data-tab="info">Info</button><button data-tab="stats">Stats</button><button data-tab="judge">Judge</button><button data-tab="moves">Moves</button><button data-tab="ribbons">Ribbons</button></div>
@@ -760,6 +762,7 @@ function openSummary(p) {
      <dt>Ability</dt><dd>${esc(nm('abilities', p.ability))}${p.isAbilityHidden ? ' (Hidden)' : ''}</dd>
      <dt>Held item</dt><dd>${p.heldItem ? esc(nm('items', p.heldItem)) : 'None'}</dd>
      <dt>OT / ID</dt><dd>${esc(p.originTrainerName)} / ${p.tid ?? ''}</dd>
+     ${srcTagOf(p) ? `<dt>Source game</dt><dd>${esc(srcTagOf(p).game)} · ${srcVerb(srcTagOf(p))}${srcWhen(srcTagOf(p)) ? ' ' + esc(srcWhen(srcTagOf(p))) : ''}${srcTagOf(p).from ? ' from ' + esc(srcTagOf(p).from) : ''}</dd>` : ''}
      <dt>Origin game</dt><dd>${esc(gameName(p.version))} (Gen ${p.generation})</dd>
      <dt>Origin mark</dt><dd>${origin ? `${esc(origin[0])} ${esc(origin[1])}` : 'None'}</dd>
      <dt>Met</dt><dd>${esc(p.originMetLocation || (m && m.metLocation) || '—')}${p.originMetLevel ? ' at Lv. ' + p.originMetLevel : ''}</dd>
@@ -826,21 +829,47 @@ async function releaseMany(list) {
       const file = base(p.filepath);
       if (p.isExternal && makerInfo[file]) await api(`api/maker/pkm/${encodeURIComponent(file)}`, { method: 'DELETE' });
       else { await api('api/vault/storage/main/pkm-version', J('DELETE', { pkmVariantIds: [p.id], deleteAllRelatedVariants: true })); await commit(); }
-      ok++;
+      delete srcTags()[p.id]; ok++;
     } catch (e) { errs.push(spName(p) + ': ' + e.message); }
   }
+  await saveMeta().catch(() => {});
   closeSheet(); exitSelect(); await load();
   toast(errs.length ? `Released ${ok}; failed: ${errs.join('; ').slice(0, 120)}` : `Released ${label}. Bye-bye!`, errs.length ? 6000 : 2600);
 }
 
 /* ---------- import ---------- */
 $('#import-btn').onclick = () => $('#import-file').click();
+/* Save files (.sav .srm .dsv, 3DS "main", ...) go into the Copy / Transfer flow; single Pokémon files (.pk*, under 1 KB) import as before. */
+const isSaveFile = f => f.size >= 16384;
+const HACK_SAVE = /unbound|radical\s*red|cfru|emerald\s*imperium|rom\s*hack/i;
+async function importSaves(files) {
+  const hack = files.find(f => HACK_SAVE.test(f.name));
+  if (hack) { toast(`${hack.name} looks like a ROM hack save. Hack saves aren't supported yet (they would be misread as the base game), so it was not uploaded.`, 8000); return; }
+  toast(`Loading ${files.length > 1 ? files.length + ' saves' : files[0].name}…`, 20000);
+  try {
+    await moveQueue;
+    const before = new Set(Object.keys(saves));
+    const fd = new FormData();
+    files.forEach(f => fd.append('saveFiles', f, f.name));
+    // PKVault reads the file names from the query string, not the form
+    await api('api/vault/save-infos?' + files.map(f => 'saveFilesNames=' + encodeURIComponent(f.name)).join('&'), { method: 'POST', body: fd });
+    await load();
+    const nid = Object.keys(saves).find(id => !before.has(id));
+    if (nid) trSave = nid;
+    trMode = 'copy'; trGameFor = null; trPick = null; svIdx = 0;
+    show('transfer');
+    toast(nid ? 'Save loaded. Pick a Pokémon to Copy (the save is never changed) or switch to Transfer.' : 'That save is already loaded in PokéBank (same trainer and game), so I opened the loaded one.', 6000);
+  } catch (err) { toast('Could not load that save: ' + err.message, 7000); }
+}
 $('#import-file').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
+  const saveFiles = files.filter(isSaveFile), pkFiles = files.filter(f => !isSaveFile(f));
+  if (saveFiles.length) await importSaves(saveFiles);
+  if (!pkFiles.length) return;
   const box = homeBoxes()[boxIdx];
   let ok = 0; const errs = [];
-  for (const f of files) {
+  for (const f of pkFiles) {
     toast(`Importing ${f.name}…`, 10000);
     try {
       const buf = await f.arrayBuffer();
@@ -880,12 +909,50 @@ function renderStats() {
     <div class="card"><h4>Shinies</h4><div class="chips">${hp.filter(p => p.isShiny).map(p => `<span class="chip"><img src="${sprite(p)}" alt="">${esc(spName(p))}</span>`).join('') || '<span class="muted">None yet</span>'}</div></div>`;
 }
 
+/* ---------- source-game tag (sidecar) ----------
+   Every Pokémon brought in from a game save is tagged with the game the user picked. The tags live in the
+   pkmaker sidecar (meta.src), keyed by the PokéBank variant id: PKVault keeps that id for the life of the
+   Pokémon, so moving it between boxes, swapping or reloading keeps the tag. If an id is ever lost, the
+   Pokémon is matched again by PID + OT + species. */
+const SOURCE_GAMES = ['Red', 'Blue', 'Yellow', 'Gold', 'Silver', 'Crystal', 'Ruby', 'Sapphire', 'Emerald', 'FireRed', 'LeafGreen', 'Colosseum', 'XD', 'Diamond', 'Pearl', 'Platinum', 'HeartGold', 'SoulSilver', 'Black', 'White', 'Black 2', 'White 2', 'X', 'Y', 'Omega Ruby', 'Alpha Sapphire', 'Sun', 'Moon', 'Ultra Sun', 'Ultra Moon', "Let's Go, Pikachu!", "Let's Go, Eevee!", 'Sword', 'Shield', 'Brilliant Diamond', 'Shining Pearl', 'Legends: Arceus', 'Scarlet', 'Violet', 'Legends: Z-A'];
+const OTHER_GAME = 'Other…';
+const srcTags = () => (meta.src = meta.src || {});
+function srcTagOf(p) {
+  if (!p) return null;
+  const t = srcTags();
+  if (t[p.id]) return t[p.id];
+  return Object.values(t).find(x => x.pid != null && x.pid === p.pid && x.tid === p.tid && x.sid === p.sid && x.species === p.species) || null;
+}
+const srcWhen = t => t.at ? new Date(t.at).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+const srcVerb = t => t.mode === 'transfer' ? 'Transferred' : 'Copied';
+
 /* ---------- transfer ---------- */
 function saveBoxes(list) {
   const ids = [...new Set(list.map(p => p.boxId))].sort((a, b) => (a < 0) - (b < 0) || a - b);
   return ids.map(id => ({ id: String(id), name: id === -1 ? 'Party' : id < 0 ? 'Special ' + id : 'Box ' + (id + 1), slotCount: id === -1 ? 6 : 30 }));
 }
+function srcGameName() { return trGame === OTHER_GAME ? trGameOther.trim() : trGame; }
+function renderTrOptions() {
+  const s = saves[trSave];
+  if (trGameFor !== trSave) { // new save picked: start from its game
+    trGameFor = trSave;
+    const g = s ? gameName(s.displayedVersion ?? s.version) : '';
+    trGame = SOURCE_GAMES.includes(g) ? g : OTHER_GAME; trGameOther = SOURCE_GAMES.includes(g) ? '' : (g && !/^Game \d+$/.test(g) ? g : '');
+  }
+  const gs = $('#tr-game');
+  if (!gs.options.length) gs.innerHTML = SOURCE_GAMES.concat(OTHER_GAME).map(g => `<option value="${esc(g)}">${esc(g === OTHER_GAME ? 'Other (type a name)…' : g)}</option>`).join('');
+  gs.value = trGame;
+  const oi = $('#tr-game-other'); oi.hidden = trGame !== OTHER_GAME; if (oi.value !== trGameOther) oi.value = trGameOther;
+  $$('#tr-mode button').forEach(b => b.classList.toggle('on', b.dataset.mode === trMode));
+  $('#tr-explain').innerHTML = trMode === 'copy'
+    ? '<b>Copy</b> puts a copy in PokéBank. The game save is <b>never changed</b>, so your emulator or console keeps its own save.'
+    : '<b>Transfer</b> moves the Pokémon out of the game save and into PokéBank, like real Pokémon HOME. Only PokéBank\'s copy of the save changes; you put the edited save back yourself.';
+}
+$$('#tr-mode button').forEach(b => b.onclick = () => { trMode = b.dataset.mode; trPick = null; renderTransfer(); });
+$('#tr-game').onchange = e => { trGame = e.target.value; renderTransfer(); if (trGame === OTHER_GAME) $('#tr-game-other').focus(); };
+$('#tr-game-other').oninput = e => { trGameOther = e.target.value; };
 function renderTransfer() {
+  renderTrOptions();
   const sel = $('#tr-save');
   sel.innerHTML = Object.values(saves).map(s => `<option value="${s.id}">${esc(s.trainerName)} · ${esc(gameName(s.displayedVersion ?? s.version))}</option>`).join('') || '<option>No save loaded</option>';
   if (trSave) sel.value = trSave;
@@ -904,13 +971,13 @@ function renderTransfer() {
   $$('#sv-grid .slot[data-id]').forEach(el => el.onclick = () => pickTransfer(list.find(p => p.id === el.dataset.id), 'save'));
   $$('#bk-grid .slot[data-id]').forEach(el => el.onclick = () => pickTransfer(pkms.find(p => p.id === el.dataset.id), 'bank'));
   $('#to-bank').disabled = !(trPick && trPick.src === 'save');
-  $('#to-game').disabled = !(trPick && trPick.src === 'bank');
+  $('#to-game').disabled = !(trMode === 'transfer' && trPick && trPick.src === 'bank');
   const arrow = trPick ? (trPick.src === 'save' ? $('#to-bank') : $('#to-game')) : null;
   $$('.tr-mid button').forEach(b => b.classList.toggle('ready', b === arrow));
   $('#tr-hint').innerHTML = trPick
-    ? `<span class="tr-sel"><img src="${sprite(trPick.p)}" alt=""><span><b>${esc(spName(trPick.p))}</b> Lv. ${trPick.p.level}${trPick.p.isShiny ? ' ★' : ''}<br>${trPick.src === 'save' ? `Game → PokéBank <b>${esc(bkBox ? bkBox.name : '')}</b>` : `PokéBank → game <b>${esc(svBox ? svBox.name : '')}</b>`}</span></span>
-       <button class="primary tr-go" id="tr-go">${trPick.src === 'save' ? 'Move to PokéBank ▶' : '◀ Move to game'}</button>`
-    : 'Tap a Pokémon on either side, then tap the glowing arrow (or the Move button) to send it to the box shown on the other side.';
+    ? `<span class="tr-sel"><img src="${sprite(trPick.p)}" alt=""><span><b>${esc(spName(trPick.p))}</b> Lv. ${trPick.p.level}${trPick.p.isShiny ? ' ★' : ''}<br>${trPick.src === 'save' ? `${trMode === 'copy' ? 'Copy' : 'Transfer'}: game → PokéBank <b>${esc(bkBox ? bkBox.name : '')}</b>` : `PokéBank → game <b>${esc(svBox ? svBox.name : '')}</b>`}</span></span>
+       ${trPick.src === 'bank' && trMode === 'copy' ? '<span class="muted">Switch to Transfer to put a Pokémon back into the game save.</span>' : `<button class="primary tr-go" id="tr-go">${trPick.src === 'save' ? (trMode === 'copy' ? 'Copy to PokéBank ▶' : 'Transfer to PokéBank ▶') : '◀ Move to game'}</button>`}`
+    : (trMode === 'copy' ? 'Tap a Pokémon in the game, then tap the glowing arrow (or the Copy button). The game save is not changed.' : 'Tap a Pokémon on either side, then tap the glowing arrow (or the Move button) to send it to the box shown on the other side.');
   if ($('#tr-go')) $('#tr-go').onclick = () => doTransfer(trPick.src === 'save' ? 'bank' : 'game');
 }
 function pickTransfer(p, src) {
@@ -931,17 +998,49 @@ async function movePkm(p, sourceSaveId, targetSaveId, targetBoxId, slot) {
   await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: [p.id], sourceSaveId, targetSaveId, targetBoxId: String(targetBoxId), targetBoxSlots: [slot], attached: false }));
   await commit();
 }
+/* Bring one Pokémon from a game save into PokéBank. Copy = clone it, then detach the clone from the save
+   (so nothing is ever written to or synced with the save). Transfer = the normal PKVault move. Either way the
+   new PokéBank Pokémon is tagged with the source game. */
+async function importToBank(p, copy) {
+  const game = srcGameName();
+  if (!game) return toast('Pick or type the source game first');
+  const box = homeBoxes()[bkIdx];
+  if (!box) return toast('No PokéBank box to put it in');
+  const slot = freeSlot(pkms, box.id, box.slotCount || 30);
+  if (slot < 0) return toast('That Bank box is full');
+  if (copy ? p.canMoveAttachedToMain === false : p.canMoveToMain === false) return toast(`${spName(p)} can't be ${copy ? 'copied' : 'moved'} out of this save (egg or shadow Pokémon)`, 4500);
+  const dup = pkms.find(q => !q.isExternal && q.species === p.species && q.pid === p.pid && q.tid === p.tid && q.sid === p.sid);
+  if (dup && !confirm(`${spName(p)} looks like one you already have in PokéBank (same Pokémon, same trainer ID${srcTagOf(dup) ? ', from ' + srcTagOf(dup).game : ''}). ${copy ? 'Copy' : 'Transfer'} it again anyway?`)) return;
+  await moveQueue; // let any box moves finish saving first
+  const before = new Set(pkms.map(q => q.id));
+  const from = (saves[trSave] || {}).trainerName || '';
+  await api('api/vault/storage/move/pkm', J('PUT', { pkmIds: [p.id], sourceSaveId: Number(trSave), targetSaveId: null, targetBoxId: String(box.id), targetBoxSlots: [slot], attached: copy }));
+  const fresh = await api('api/vault/storage/main/pkm-version');
+  const made = fresh.filter(q => !before.has(q.id));
+  if (copy && made.length) {
+    try { await api('api/vault/storage/main/pkm/detach-save', J('PUT', { pkmVariantIds: made.map(q => q.id) })); }
+    catch (e) { // never leave a clone linked to the save: undo the unsaved session
+      await api('api/vault/storage/action', { method: 'DELETE' }).catch(() => {});
+      throw new Error('Could not detach the copy from the save, so nothing was copied (' + e.message + ')');
+    }
+  }
+  await commit();
+  const tags = srcTags(), at = new Date().toISOString();
+  made.forEach(q => { tags[q.id] = { game, mode: copy ? 'copy' : 'transfer', at, from, pid: q.pid, tid: q.tid, sid: q.sid, species: q.species }; });
+  await saveMeta();
+  return { box, made };
+}
 async function doTransfer(dir) {
   if (!trPick) return;
   const p = trPick.p;
   try {
     if (dir === 'bank') {
-      const box = homeBoxes()[bkIdx];
-      const slot = freeSlot(pkms, box.id, box.slotCount || 30);
-      if (slot < 0) return toast('That Bank box is full');
-      await movePkm(p, Number(trSave), null, box.id, slot);
-      toast(`${spName(p)} moved to ${box.name}`);
+      const copy = trMode === 'copy';
+      const r = await importToBank(p, copy);
+      if (!r) return;
+      toast(copy ? `${spName(p)} copied to ${r.box.name} · tagged ${srcGameName()} · game save untouched` : `${spName(p)} moved to ${r.box.name} · tagged ${srcGameName()}`, 4500);
     } else {
+      if (trMode !== 'transfer') return toast('Switch to Transfer to put a Pokémon back into the game save');
       const sb = saveBoxes(savePkms[trSave] || []);
       const box = sb[svIdx];
       if (!box || Number(box.id) < 0) return toast('Pick a normal game box on the left');
@@ -952,7 +1051,7 @@ async function doTransfer(dir) {
     }
     trPick = null;
     await load(); renderTransfer();
-  } catch (e) { toast('Move failed: ' + e.message, 5000); }
+  } catch (e) { toast((dir === 'bank' ? (trMode === 'copy' ? 'Copy failed: ' : 'Transfer failed: ') : 'Move failed: ') + e.message, 5000); await load().catch(() => {}); renderTransfer(); }
 }
 $('#to-bank').onclick = () => doTransfer('bank');
 $('#to-game').onclick = () => doTransfer('game');

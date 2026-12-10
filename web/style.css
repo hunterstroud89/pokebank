@@ -424,3 +424,16 @@ body.tdrag{touch-action:none;overscroll-behavior:none}
 
 /* lag fix: show straight away that a Pokémon is being pressed, before the long-press drag starts */
 #grid .slot.pressing{outline:3px solid #ffd23f;outline-offset:-3px;transform:scale(.94);transition:transform .12s ease}
+
+/* Copy / Transfer import options */
+.tr-opts{padding:10px 10px 0;max-width:640px;margin:0 auto;width:100%}
+.tr-opts .seg{background:#ffffffb0;box-shadow:inset 0 0 0 1px #bfe3de;display:grid;grid-template-columns:1fr 1fr}
+.tr-opts .seg button{color:var(--teal3);padding:9px 12px;font-size:15px;font-weight:700}
+.tr-opts .seg button.on{background:linear-gradient(180deg,#22c7b8,#13a294);color:#fff}
+.tr-opts .seg button.on[data-mode="transfer"]{background:linear-gradient(180deg,#ffc247,#f5a300);color:#3b2f00}
+.tr-explain{font-size:12.5px;line-height:1.4;color:#24464b;margin:8px 4px 6px}
+.tr-explain b{color:var(--teal3)}
+.tr-src{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 2px}
+.tr-src label{font-size:12.5px;font-weight:700;color:var(--teal3);flex:0 0 auto}
+.tr-src select,.tr-src input{flex:1 1 140px;min-width:0;border:0;border-radius:20px;padding:8px 12px;font-size:15px;background:#fff;box-shadow:inset 0 0 0 1px #bfe3de;color:var(--ink)}
+.srctag{display:inline-block;background:var(--teal2);color:#fff;border-radius:12px;padding:2px 10px;font-weight:800;font-size:12px}
