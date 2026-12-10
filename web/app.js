@@ -95,7 +95,7 @@ const TIPS = [
   'Transfer copies Pokémon between a game save and PokéBank. Your game save is never overwritten by browsing.'
 ];
 function renderHome() {
-  const name = PREF.get('name', '').trim() || (Object.values(saves).map(x => x && x.trainerName).find(Boolean)) || 'Trainer';
+  const name = PREF.get('name', '').trim() || (Object.values(saves).filter(x => x && !isSampleSave(x)).map(x => x.trainerName).find(Boolean)) || 'Trainer';
   const hb = homeBoxes(), hp = homePkms(), ns = Object.keys(saves).length, nh = Object.keys(hackSaves || {}).length, sh = hp.filter(p => p.isShiny).length;
   const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
   set('#hm-name', name);
