@@ -82,6 +82,7 @@ const PREF = { get: (k, d) => { try { const v = localStorage.getItem('pokebank.'
 const prefOn = (k, d) => PREF.get(k, d ? '1' : '0') === '1';
 function applyLook() {
   document.documentElement.classList.toggle('calm', prefOn('calm', false));
+  if (typeof syncAni === 'function') syncAni();
   const c = $('#hm-cubes'); if (c) c.hidden = !prefOn('cubes', true);
 }
 const TIPS = [
@@ -98,10 +99,10 @@ function renderHome() {
   const name = PREF.get('name', '').trim() || (Object.values(saves).filter(x => x && !isSampleSave(x)).map(x => x.trainerName).find(Boolean)) || 'Trainer';
   const hb = homeBoxes(), hp = homePkms(), ns = Object.keys(saves).length, nh = Object.keys(hackSaves || {}).length, sh = hp.filter(p => p.isShiny).length;
   const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
-  set('#hm-name', name);
+  set('#hm-name', name); set('#hm-pm-name', name);
   set('#hm-sub', `PokéBank trainer · ${pkms.length || ns ? 'PKVault connected' : 'connecting…'}`);
   set('#hm-n-pk', hp.length); set('#hm-n-box', hb.length); set('#hm-n-shiny', sh); set('#hm-n-save', ns + nh);
-  $('#menu-count').innerHTML = `<i>${hb.length} box${hb.length === 1 ? '' : 'es'}</i><i>${hp.length} Pokémon</i>`;
+  const mc = $('#menu-count'); if (mc) mc.innerHTML = `<i>${hb.length} box${hb.length === 1 ? '' : 'es'}</i><i>${hp.length} Pokémon</i>`;
   set('#hm-c-save', ns + nh ? `${ns + nh} save${ns + nh === 1 ? '' : 's'} found` : 'No saves yet');
   set('#hm-c-list', `${hp.length} Pokémon`);
   // one tip per visit: the next one each time the home screen is shown; ✕ hides it until the next visit
@@ -110,8 +111,55 @@ function renderHome() {
     if (renderHome.tipFor !== renderHome.visit) { renderHome.tipFor = renderHome.visit; PREF.set('tip', ((+PREF.get('tip', '-1') + 1) % TIPS.length)); }
     set('#hm-tip-t', TIPS[+PREF.get('tip', '0') % TIPS.length]); tip.hidden = false;
   } else tip.hidden = true;
+  renderFeatured(hp);
+  renderRecentBox(hb);
   applyLook();
 }
+/* featured Pokémon: one random Pokémon from the Bank, a new one each time the home screen is shown (kept while you stay on it) */
+function renderFeatured(hp) {
+  const host = $('#hm-feat'); if (!host) return;
+  if (!hp.length) { host.hidden = true; return; }
+  if (renderHome.featFor !== renderHome.visit || !hp.some(p => p.id === renderHome.featId)) {
+    renderHome.featFor = renderHome.visit;
+    const pool = hp.filter(p => p.id !== renderHome.featId);
+    renderHome.featId = (pool.length ? pool : hp)[Math.floor(Math.random() * (pool.length ? pool.length : hp.length))].id;
+  }
+  const p = hp.find(x => x.id === renderHome.featId);
+  const types = ptypes(p), t0 = types[0] ?? 0, c0 = TYPE_COLORS[t0] || '#6aa', c1 = TYPE_COLORS[types[1] ?? t0] || c0;
+  const html = `<button class="hm-feat-btn" data-feat="${esc(p.id)}" style="--ty:${c0};--ty2:${c1}">
+      <span class="hm-feat-lbl">Featured Pokémon</span>
+      <span class="hm-feat-stage"><span class="hm-feat-spot"></span><span class="hm-feat-art">${spriteImgTag(p)}</span></span>
+      <span class="hm-feat-name">${esc(spName(p))}${p.isShiny ? ' <span class="star" title="Shiny">★</span>' : ''}</span>
+      <span class="hm-feat-sub">Lv. ${p.level} ${genderSym(p.gender)}</span>
+      <span class="hm-feat-types">${types.map(typeChip).join('')}</span></button>`;
+  if (host._html !== html) { host.innerHTML = html; host._html = html; }
+  host.hidden = false;
+}
+/* recent box: the box you last had open (kept on this device), else the first box */
+function renderRecentBox(hb) {
+  const host = $('#hm-recent'); if (!host) return;
+  if (!hb.length) { host.hidden = true; return; }
+  const last = PREF.get('lastBox', ''), i = Math.max(0, hb.findIndex(b => String(b.id) === last)), b = hb[i], here = inBox(pkms, b.id);
+  let g = '';
+  for (let sl = 0; sl < 30; sl++) { const p = here.find(x => x.boxSlot === sl); g += `<span>${p ? spriteImgTag(p, ' loading="lazy"') : ''}</span>`; }
+  const html = `<div class="hm-rb-head"><span><small>Recent box</small><b>${esc(b.name)}</b></span><span class="hm-rb-cnt">${here.length}/${b.slotCount}</span></div>
+    <button class="hm-rb-grid" data-box="${i}" style="background:${wallOf(b)}" aria-label="Open ${esc(b.name)}">${g}</button>
+    <button class="hm-rb-all" data-all="1">Show all boxes →</button>`;
+  if (host._html !== html) { host.innerHTML = html; host._html = html; }
+  host.hidden = false;
+}
+$('#hm-feat') && $('#hm-feat').addEventListener('click', e => { const b = e.target.closest('[data-feat]'); const p = b && pkms.find(x => x.id === b.dataset.feat); if (p) openSummary(p); });
+$('#hm-recent') && $('#hm-recent').addEventListener('click', e => {
+  const all = e.target.closest('[data-all]'), bx = e.target.closest('[data-box]');
+  if (all) { show('boxes'); setBoxView('all'); }
+  else if (bx) { boxIdx = +bx.dataset.box; show('boxes'); setBoxView('box'); renderBoxes(); }
+});
+/* profile menu (top right) */
+function profMenu(open) { const m = $('#hm-prof-menu'); m.hidden = !open; $('#hm-prof-btn').setAttribute('aria-expanded', String(open)); }
+$('#hm-prof-btn').onclick = e => { e.stopPropagation(); profMenu($('#hm-prof-menu').hidden); };
+document.addEventListener('click', e => { if (!e.target.closest('#hm-profile')) profMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#hm-prof-menu').hidden) profMenu(false); });
+$('#hm-prof-menu').addEventListener('click', e => { if (e.target.closest('[data-screen]')) profMenu(false); });
 renderHome.visit = 1;
 $('#hm-tip-x').onclick = () => { renderHome.dismissed = true; $('#hm-tip').hidden = true; };
 
@@ -124,7 +172,7 @@ function renderSettings() {
     </section>
     <section class="set-card"><h4>Look</h4>
       ${tog('cubes', true, 'Floating cubes', 'The slow mint cubes behind the home screen.')}
-      ${tog('calm', false, 'Calm mode', 'Turns off cubes, the sprite bob and shiny sparkles. PokéBank also does this by itself if your device asks for reduced motion.')}
+      ${tog('calm', false, 'Calm mode', 'Turns off cubes and the shiny sparkle, and shows still sprites instead of the animated models. PokéBank also does this by itself if your device asks for reduced motion.')}
       ${tog('tips', true, 'Tips on the home screen', 'One short tip at a time. Tap ✕ on a tip to hide it until your next visit.')}
       <p class="set-note">Each box has its own wallpaper. Tap the box name (or hold it / right-click) and choose Box options.</p>
     </section>
@@ -239,7 +287,7 @@ const SORTS = {
 function slotHtml(p, opts = {}) {
   if (!p) return `<div class="slot empty" data-slot="${opts.slot}"></div>`;
   const cls = ['slot', opts.sel ? 'sel' : '', opts.focus ? 'focus' : '', opts.dim ? 'dim' : ''].join(' ');
-  return `<div class="${cls}" data-id="${esc(p.id)}" data-slot="${opts.slot}" draggable="${opts.drag ? 'true' : 'false'}"><img src="${sprite(p)}" alt="" loading="lazy" draggable="false">${p.isShiny ? '<span class="shiny">★</span>' : ''}${p.isAlpha ? '<span class="mk a">α</span>' : p.canGigantamax ? '<span class="mk gx">G</span>' : ''}<span class="ck">✓</span>${opts.info ? '<i class="ib">i</i>' : ''}${/egg/i.test(p.blocked || '') ? '<span class="eggtag">Egg</span>' : ''}</div>`;
+  return `<div class="${cls}" data-id="${esc(p.id)}" data-slot="${opts.slot}" draggable="${opts.drag ? 'true' : 'false'}">${spriteImgTag(p, ' loading="lazy" draggable="false"')}${p.isShiny ? '<span class="shiny">★</span>' : ''}${p.isAlpha ? '<span class="mk a">α</span>' : p.canGigantamax ? '<span class="mk gx">G</span>' : ''}<span class="ck">✓</span>${opts.info ? '<i class="ib">i</i>' : ''}${/egg/i.test(p.blocked || '') ? '<span class="eggtag">Egg</span>' : ''}</div>`;
 }
 function gridHtml(list, box, opts = {}) {
   const n = box ? box.slotCount || 30 : 30;
@@ -390,6 +438,7 @@ function renderBoxes() {
   const hb = homeBoxes();
   if (boxIdx >= hb.length) boxIdx = Math.max(0, hb.length - 1);
   const box = hb[boxIdx];
+  if (box && !$('#scr-boxes').hidden && boxView === 'box') PREF.set('lastBox', String(box.id));
   if (bnEditing !== (box && String(box.id))) { bnEditing = null; bnShowInput(false); $('#boxname .bn-name').textContent = box ? box.name : 'No boxes'; }
   bnSetCount(box ? inBox(pkms, box.id).length : null);
   $('#boxcard').style.background = wallOf(box);
@@ -577,9 +626,10 @@ function tdStart(slotEl, x, y) {
   const g = document.createElement('div');
   g.className = 'drag-ghost';
   const img = slotEl.querySelector('img');
-  g.innerHTML = (img ? `<img src="${img.src}" alt="">` : '') + (td.ids.length > 1 ? `<b>${td.ids.length}</b>` : '');
+  g.innerHTML = (img ? `<img src="${img.src}" alt=""${img.classList.contains('ani') ? ' class="ani"' : ''}${img.dataset.ani ? ` data-ani="${img.dataset.ani}"` : ''}${img.dataset.spr ? ` data-spr="${img.dataset.spr}"` : ''}>` : '') + (td.ids.length > 1 ? `<b>${td.ids.length}</b>` : '');
   const gImg = g.querySelector('img');
-  if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite
+  if (img && gImg && img.classList.contains('ani')) { for (const k of ['--nw', '--nh']) if (img.style.getPropertyValue(k)) gImg.style.setProperty(k, img.style.getPropertyValue(k)); }
+  else if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite
     for (const k of ['--spr-w', '--spr-h', '--spr-x', '--spr-y']) gImg.style.setProperty(k, img.style.getPropertyValue(k));
     gImg.classList.add('sprfit');
   }
@@ -967,14 +1017,14 @@ function renderTable() {
   if (narrow) {
     $('#ptable').className = 'ptable compact';
     $('#ptable').innerHTML = `<thead><tr><th></th>` + [['name', 'Pokémon · No. · ball · game'], ['level', 'Lv']].map(th).join('') + `</tr></thead><tbody>` +
-      (rows.map(p => `<tr data-id="${esc(p.id)}"><td class="c-spr"><img src="${sprite(p)}" alt="" loading="lazy"></td><td class="c-main">
+      (rows.map(p => `<tr data-id="${esc(p.id)}"><td class="c-spr">${spriteImgTag(p, ' loading="lazy"')}</td><td class="c-main">
         <div class="l1"><span class="no">#${String(p.species).padStart(4, '0')}</span> <b>${esc(spName(p))}</b>${p.isShiny ? ' <span class="star">★</span>' : ''} ${genderSym(p.gender)} <span class="tys">${ptypes(p).map(typeChip).join('')}</span></div>
         <div class="l2">${ballImg(p)}<span>${esc(BALLS[p.ball] || '')}</span><span class="dot">·</span><span>${esc(originName(p))}</span><span class="dot">·</span><span>${esc((boxOf(p) || {}).name || '')}</span></div></td>
         <td class="c-lv">${p.level}</td></tr>`).join('') || `<tr><td colspan="3" class="muted">Nothing matches</td></tr>`) + '</tbody>';
   } else {
     $('#ptable').className = 'ptable';
     $('#ptable').innerHTML = `<thead><tr><th></th>${TCOLS.map(th).join('')}</tr></thead><tbody>` +
-      (rows.map(p => `<tr data-id="${esc(p.id)}"><td><img src="${sprite(p)}" alt="" loading="lazy"></td><td>${p.species}</td><td class="nmcell">${esc(spName(p))}${p.isShiny ? ' <span class="star">★</span>' : ''} ${genderSym(p.gender)}</td><td>${p.level}</td><td>${ptypes(p).map(typeChip).join('')}</td><td>${ballImg(p) || esc(BALLS[p.ball] || '')}</td><td>${esc(originName(p))}</td><td>${esc((boxOf(p) || {}).name || '')}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">Nothing matches</td></tr>`) + '</tbody>';
+      (rows.map(p => `<tr data-id="${esc(p.id)}"><td>${spriteImgTag(p, ' loading="lazy"')}</td><td>${p.species}</td><td class="nmcell">${esc(spName(p))}${p.isShiny ? ' <span class="star">★</span>' : ''} ${genderSym(p.gender)}</td><td>${p.level}</td><td>${ptypes(p).map(typeChip).join('')}</td><td>${ballImg(p) || esc(BALLS[p.ball] || '')}</td><td>${esc(originName(p))}</td><td>${esc((boxOf(p) || {}).name || '')}</td></tr>`).join('') || `<tr><td colspan="8" class="muted">Nothing matches</td></tr>`) + '</tbody>';
   }
   $$('#ptable th[data-k]').forEach(th2 => th2.onclick = () => { tableSort = tableSort.k === th2.dataset.k ? { k: th2.dataset.k, d: -tableSort.d } : { k: th2.dataset.k, d: 1 }; renderTable(); });
   $$('#ptable tr[data-id]').forEach(tr => tr.onclick = () => openSummary(pkms.find(p => p.id === tr.dataset.id)));
@@ -1013,7 +1063,7 @@ const bd = { id: null, active: false, pend: null, timer: null, ghost: null, drop
 function miniSig(b, here) { return [b.name, here.length, b.slotCount, wallOf(b), here.map(p => p.boxSlot + ':' + sprite(p)).join(',')].join('|'); }
 function miniHtml(b, i, here) {
   let g = '';
-  for (let s = 0; s < Math.max(30, b.slotCount); s++) { const p = here.find(x => x.boxSlot === s); g += `<div>${p ? `<img src="${sprite(p)}" loading="lazy" alt="">` : ''}</div>`; }
+  for (let s = 0; s < Math.max(30, b.slotCount); s++) { const p = here.find(x => x.boxSlot === s); g += `<div>${p ? `${spriteImgTag(p, ' loading="lazy"')}` : ''}</div>`; }
   return `<div class="mini" data-box="${i}" data-id="${esc(b.id)}" draggable="${!window.matchMedia('(hover: none)').matches}" style="background:${wallOf(b)}"><h4><span>${esc(b.name)}</span><span>${here.length}/${b.slotCount}</span></h4><div class="g">${g}</div></div>`;
 }
 function renderAll() {
@@ -1277,21 +1327,37 @@ function ppText(p, i) { // "25/30", or '' when unknown
    Falls back to the normal static sprite when a species/form/shiny has no GIF, and always uses the static one in Calm mode or
    when the device asks for reduced motion. */
 let ANI = null;
-fetch(DIR + 'sprites-ani/manifest.json').then(r => r.ok ? r.json() : null).then(j => { ANI = j; }).catch(() => {});
+fetch(DIR + 'sprites-ani/manifest.json').then(r => r.ok ? r.json() : null).then(j => { ANI = j; if (ANI) syncAni(); }).catch(() => {});
 const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('calm');
-function aniUrl(p) {
-  if (!ANI || !p || !p.species || p.isEgg || p.hack || !motionOk()) return '';
+function aniUrl(p) { // the animated model for this Pokémon if the cache has one, regardless of motion settings
+  if (!ANI || !p || !p.species || p.isEgg || p.hack) return '';
   const k = p.species + (p.form ? 'f' + p.form : '') + (p.isShiny ? 's' : '');
   return ANI[k] ? `${DIR}sprites-ani/${k}.gif` : '';
 }
-const heroImg = p => { const a = aniUrl(p), st = sprite(p); return a ? `<img class="ani" src="${a}" data-st="${st}" alt="">` : `<img src="${st}" alt="">`; };
-document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani') && i.dataset.st) { i.classList.remove('ani'); i.removeAttribute('style'); i.src = i.dataset.st; fitSpriteImg(i); } }, true);
-document.addEventListener('load', e => { // size a GIF to its box, pixel-crisp
-  const i = e.target; if (!i || i.tagName !== 'IMG' || !i.classList.contains('ani')) return;
-  const b = i.parentElement, bw = b.clientWidth, bh = b.clientHeight, nw = i.naturalWidth, nh = i.naturalHeight;
-  if (!bw || !bh || !nw || !nh) return;
-  const k = Math.min(bw / nw, bh / nh, 5); i.style.width = Math.round(nw * k) + 'px'; i.style.height = Math.round(nh * k) + 'px';
-}, true);
+/* One image tag for a Pokémon anywhere: the animated model when there is one and motion is allowed, else the static sprite.
+   data-spr = static sprite (also the fallback if a GIF fails), data-ani = animated model, so Calm mode / reduced motion can swap in place. */
+function spriteImgTag(p, attrs = '') {
+  const st = sprite(p), a = aniUrl(p), use = a && motionOk();
+  return `<img${use ? ' class="ani"' : ''} src="${use ? a : st}"${a ? ` data-ani="${a}"` : ''} data-spr="${st}" alt=""${attrs}>`;
+}
+/* swap every Pokémon image between animated and static without redrawing anything: only the src of each <img> changes */
+function syncAni() {
+  const ok = motionOk();
+  document.querySelectorAll('img[data-spr]').forEach(i => {
+    const want = ok && i.dataset.ani ? i.dataset.ani : i.dataset.spr;
+    if (i.getAttribute('src') === want) return;
+    i.classList.toggle('ani', want !== i.dataset.spr);
+    i.classList.remove('sprfit');
+    i.setAttribute('src', want);
+    if (i.classList.contains('ani')) { if (i.complete) aniSize(i); } else fitSpriteImg(i);
+  });
+}
+matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', syncAni);
+/* tell CSS each GIF's own pixel size (the canvas is the same for every frame), so one scale fits all species and nothing jumps between frames */
+function aniSize(i) { if (!i.naturalWidth) return; i.style.setProperty('--nw', i.naturalWidth); i.style.setProperty('--nh', i.naturalHeight); }
+document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani')) aniSize(i); }, true);
+const heroImg = p => spriteImgTag(p);
+document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani') && i.dataset.spr) { i.classList.remove('ani'); i.src = i.dataset.spr; fitSpriteImg(i); } }, true);
 function sumRefreshMoves() { const el = $('#sum-moves'); if (el && sumCur) el.innerHTML = sumMovesHtml(sumCur); $$('.pkc-mvs[data-pid]').forEach(h => { const q = pkms.find(x => x.id === h.dataset.pid); if (q) h.innerHTML = pkMovesHtml(q); }); }
 let sumCur = null;
 const NAT_STATS = [1, 2, 5, 3, 4]; // nature order Atk, Def, Spe, SpA, SpD -> index in [HP, Atk, Def, SpA, SpD, Spe]
