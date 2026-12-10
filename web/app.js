@@ -128,7 +128,7 @@ function renderFeatured(hp) {
   const types = ptypes(p), t0 = types[0] ?? 0, c0 = TYPE_COLORS[t0] || '#6aa', c1 = TYPE_COLORS[types[1] ?? t0] || c0;
   const html = `<button class="hm-feat-btn" data-feat="${esc(p.id)}" style="--ty:${c0};--ty2:${c1}">
       <span class="hm-feat-lbl">Featured Pokémon</span>
-      <span class="hm-feat-stage"><span class="hm-feat-spot"></span><span class="hm-feat-art">${spriteImgTag(p)}</span></span>
+      <span class="hm-feat-stage"><span class="hm-feat-spot"></span><span class="hm-feat-art">${heroImg(p)}</span></span>
       <span class="hm-feat-name">${esc(spName(p))}${p.isShiny ? ' <span class="star" title="Shiny">★</span>' : ''}</span>
       <span class="hm-feat-sub">Lv. ${p.level} ${genderSym(p.gender)}</span>
       <span class="hm-feat-types">${types.map(typeChip).join('')}</span></button>`;
@@ -626,12 +626,11 @@ function tdStart(slotEl, x, y) {
   const g = document.createElement('div');
   g.className = 'drag-ghost';
   const img = slotEl.querySelector('img');
-  g.innerHTML = (img ? `<img src="${img.src}" alt=""${img.classList.contains('ani') ? ' class="ani"' : ''}${img.dataset.ani ? ` data-ani="${img.dataset.ani}"` : ''}${img.dataset.spr ? ` data-spr="${img.dataset.spr}"` : ''}>` : '') + (td.ids.length > 1 ? `<b>${td.ids.length}</b>` : '');
-  const gImg = g.querySelector('img');
-  if (img && gImg && img.classList.contains('ani')) { for (const k of ['--nw', '--nh']) if (img.style.getPropertyValue(k)) gImg.style.setProperty(k, img.style.getPropertyValue(k)); }
-  else if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite
+  g.innerHTML = td.ids.length > 1 ? `<b>${td.ids.length}</b>` : '';
+  let gImg = null;
+  if (img) { gImg = img.cloneNode(); gImg.removeAttribute('loading'); gImg.removeAttribute('draggable'); g.prepend(gImg); }
+  if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite (old pixel sprites only)
     for (const k of ['--spr-w', '--spr-h', '--spr-x', '--spr-y']) gImg.style.setProperty(k, img.style.getPropertyValue(k));
-    gImg.classList.add('sprfit');
   }
   document.body.appendChild(g);
   td.ghost = g;
@@ -1323,41 +1322,70 @@ function ppText(p, i) { // "25/30", or '' when unknown
   const b = (MOVEPP[p.context] && MOVEPP[p.context][m]) || MOVEPP.base[m]; if (!b) return '';
   return `${r.cur[i]}/${b + Math.floor(b / 5) * r.ups[i]}`;
 }
-/* Animated sprites (server-only cache of Pokémon Showdown's animated GIFs, html/sprites-ani/): used where a Pokémon is shown big.
-   Falls back to the normal static sprite when a species/form/shiny has no GIF, and always uses the static one in Calm mode or
-   when the device asks for reduced motion. */
-let ANI = null;
+/* ---- Sprites (Round 6) ----
+   Boxes, All view, Transfer, Pokémon List, drag ghost and the recent-box preview show still 3D HOME renders (server-only cache of PokeAPI's
+   Pokémon HOME renders, html/sprites-home/), smooth, never pixelated. The big views (pop-up card, side card, home featured Pokémon) show the
+   animated Showdown model (html/sprites-ani/) at about native size, or the HOME render if that GIF is missing, a pixel one, or too small to look
+   good. Calm mode / reduced motion: HOME render everywhere. Anything without a render falls back to the old static sprite. */
+let ANI = null, HOMER = null;
 fetch(DIR + 'sprites-ani/manifest.json').then(r => r.ok ? r.json() : null).then(j => { ANI = j; if (ANI) syncAni(); }).catch(() => {});
+fetch(DIR + 'sprites-home/manifest.json').then(r => r.ok ? r.json() : null).then(j => {
+  if (j && j.m) { HOMER = { m: j.m, s: new Set(j.s), f: new Set(j.f), sf: new Set(j.sf) }; syncAni(); }
+}).catch(() => {});
 const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('calm');
-function aniUrl(p) { // the animated model for this Pokémon if the cache has one, regardless of motion settings
-  if (!ANI || !p || !p.species || p.isEgg || p.hack) return '';
-  const k = p.species + (p.form ? 'f' + p.form : '') + (p.isShiny ? 's' : '');
-  return ANI[k] ? `${DIR}sprites-ani/${k}.gif` : '';
+const spKey = p => p.species + (p.form ? 'f' + p.form : '');
+function homeUrlK(k, sh, fem) { // the still HOME render for species/form key, or ''
+  if (!HOMER) return '';
+  const st = HOMER.m[k]; if (!st) return '';
+  if (sh && !HOMER.s.has(st)) return '';
+  let d = sh ? 'shiny/' : '';
+  if (fem && (sh ? HOMER.sf : HOMER.f).has(st)) d += 'female/';
+  return `${DIR}sprites-home/${d}${st}.png`;
 }
-/* One image tag for a Pokémon anywhere: the animated model when there is one and motion is allowed, else the static sprite.
-   data-spr = static sprite (also the fallback if a GIF fails), data-ani = animated model, so Calm mode / reduced motion can swap in place. */
-function spriteImgTag(p, attrs = '') {
-  const st = sprite(p), a = aniUrl(p), use = a && motionOk();
-  return `<img${use ? ' class="ani"' : ''} src="${use ? a : st}"${a ? ` data-ani="${a}"` : ''} data-spr="${st}" alt=""${attrs}>`;
+function aniUrlK(k, sh) { // the animated model for this species/form/shiny, or ''
+  if (!ANI) return '';
+  const key = k + (sh ? 's' : '');
+  return ANI[key] && ANI[key] !== 'p' ? `${DIR}sprites-ani/${key}.gif` : '';
 }
-/* swap every Pokémon image between animated and static without redrawing anything: only the src of each <img> changes */
-function syncAni() {
-  const ok = motionOk();
-  document.querySelectorAll('img[data-spr]').forEach(i => {
-    const want = ok && i.dataset.ani ? i.dataset.ani : i.dataset.spr;
-    if (i.getAttribute('src') === want) return;
-    i.classList.toggle('ani', want !== i.dataset.spr);
-    i.classList.remove('sprfit');
-    i.setAttribute('src', want);
-    if (i.classList.contains('ani')) { if (i.complete) aniSize(i); } else fitSpriteImg(i);
-  });
+/* what an <img> should show right now. role 'hero' = big view (animated model when motion is allowed), 'still' = grids and lists. */
+function pickSrc(role, k, sh, fem, spr, noAni, noHr) {
+  if (role === 'hero' && !noAni && motionOk()) { const a = aniUrlK(k, sh); if (a) return { src: a, kind: 'ani' }; }
+  if (!noHr) { const h = homeUrlK(k, sh, fem); if (h) return { src: h, kind: 'hr' }; }
+  return { src: spr, kind: '' };
 }
+/* One image tag for a Pokémon anywhere. data-spr = old static sprite (last-resort fallback); data-k/sh/fem let syncAni() re-pick the image
+   in place once the manifests have loaded or Calm mode changes, so nothing has to be redrawn. */
+function spriteImgTag(p, attrs = '', role = 'still') {
+  const spr = sprite(p);
+  if (!p || !p.species || p.isEgg || p.hack) return `<img src="${spr}" data-spr="${spr}" alt=""${attrs}>`;
+  const k = spKey(p), sh = p.isShiny ? 1 : 0, fem = p.gender === 1 ? 1 : 0, pk = pickSrc(role, k, sh, fem, spr);
+  return `<img${pk.kind ? ` class="${pk.kind}"` : ''} src="${pk.src}" data-spr="${spr}" data-k="${k}" data-sh="${sh}" data-fem="${fem}" data-role="${role}" alt=""${attrs}>`;
+}
+function syncImg(i) {
+  const d = i.dataset, pk = pickSrc(d.role || 'still', d.k, +d.sh, +d.fem, d.spr, !!d.noani, !!d.nohr);
+  if (i.getAttribute('src') === pk.src) return;
+  i.classList.remove('ani', 'hr', 'sprfit');
+  if (pk.kind) i.classList.add(pk.kind);
+  i.setAttribute('src', pk.src);
+  if (pk.kind === 'ani') { if (i.complete) aniSize(i); } else if (!pk.kind) fitSpriteImg(i);
+}
+function syncAni() { document.querySelectorAll('img[data-k]').forEach(syncImg); }
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', syncAni);
-/* tell CSS each GIF's own pixel size (the canvas is the same for every frame), so one scale fits all species and nothing jumps between frames */
-function aniSize(i) { if (!i.naturalWidth) return; i.style.setProperty('--nw', i.naturalWidth); i.style.setProperty('--nh', i.naturalHeight); }
+/* tell CSS the GIF's own pixel size so it is shown at about native size (never stretched), and swap it for the HOME render when it is too small
+   for its frame to look good */
+function aniSize(i) {
+  if (!i.naturalWidth) return;
+  i.style.setProperty('--nw', i.naturalWidth); i.style.setProperty('--nh', i.naturalHeight);
+  const f = i.parentElement ? Math.min(i.parentElement.clientWidth, i.parentElement.clientHeight) : 0;
+  if (f && Math.max(i.naturalWidth, i.naturalHeight) * 1.4 < f * 0.45 && i.dataset.k && homeUrlK(i.dataset.k, +i.dataset.sh, +i.dataset.fem)) { i.dataset.noani = '1'; syncImg(i); }
+}
 document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani')) aniSize(i); }, true);
-const heroImg = p => spriteImgTag(p);
-document.addEventListener('error', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani') && i.dataset.spr) { i.classList.remove('ani'); i.src = i.dataset.spr; fitSpriteImg(i); } }, true);
+const heroImg = p => spriteImgTag(p, '', 'hero');
+document.addEventListener('error', e => {
+  const i = e.target; if (!i || i.tagName !== 'IMG' || !i.dataset.spr || i.getAttribute('src') === i.dataset.spr) return;
+  if (i.classList.contains('ani')) i.dataset.noani = '1'; else if (i.classList.contains('hr')) i.dataset.nohr = '1';
+  if (i.dataset.k) syncImg(i); else { i.classList.remove('ani', 'hr'); i.src = i.dataset.spr; fitSpriteImg(i); }
+}, true);
 function sumRefreshMoves() { const el = $('#sum-moves'); if (el && sumCur) el.innerHTML = sumMovesHtml(sumCur); $$('.pkc-mvs[data-pid]').forEach(h => { const q = pkms.find(x => x.id === h.dataset.pid); if (q) h.innerHTML = pkMovesHtml(q); }); }
 let sumCur = null;
 const NAT_STATS = [1, 2, 5, 3, 4]; // nature order Atk, Def, Spe, SpA, SpD -> index in [HP, Atk, Def, SpA, SpD, Spe]
@@ -2399,7 +2427,7 @@ function spriteFitVars(b) {
   return { '--spr-w': pct(k), '--spr-h': pct(k), '--spr-x': pct(0.5 - cx * k), '--spr-y': pct(0.5 - cy * k) };
 }
 function fitSpriteImg(img) {
-  if (img.classList.contains('ani')) return;
+  if (img.classList.contains('ani') || img.classList.contains('hr')) return;
   const url = img.currentSrc || img.src;
   if (!url) return;
   img.dataset.sprUrl = url;
