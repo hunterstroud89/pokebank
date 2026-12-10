@@ -1,0 +1,64 @@
+# PokéBank design: flows, components, wording
+
+One flow and one feel on every platform. The web app is the reference; the 3DS app follows the same flows and wording with its
+own look. Targets: web (phone + desktop), 3DS (main next target), Thor / Linux single screen, Linux dual screen, Android.
+
+**Rules that apply everywhere**
+
+1. Nothing may shift. Turning a mode on, opening a list or showing a result never moves the thing the user is aiming at. Extra
+   UI is an overlay (popover/sheet) or lives in a slot that is always reserved.
+2. Every hover has a non-hover equivalent: a focus (D-pad highlight / keyboard focus) and a long-press or a button (`Details`).
+   Nothing is reachable only by hover or right-click.
+3. Every drag has a button route: pick up with long-press (or A), put down with tap (or A). Dragging is a shortcut, never the only way.
+4. A save is never written unless the user chose a Move out of it. Copy never touches the save. Wording says so.
+5. Behaviour follows Pokémon HOME where we know it (select modes, box list, summary layout, where controls sit). Ideas are recreated, never copied assets.
+6. Real art (box art, wallpapers, hack logos) stays on the server and out of git. Every place that shows art has a generated fallback.
+
+## Shared flows
+
+| Flow | Steps | Notes |
+|---|---|---|
+| Browse boxes | Box view (one box) · List (every Pokémon, dense) · All (every box as a tile) | Same three names everywhere. |
+| Select | `Select` turns select mode on. Tap/A toggles. `All` / `None` for the current box. `Range`: tap first, tap last. Count pill shows `N selected`, taps open the chip list. | Modes match HOME: single, multi, range. Chip list = who is selected, with `×` to drop one. |
+| Reorder boxes | All view. Desktop drag; touch: long-press then drag; D-pad: A on a box to pick it up, D-pad to move, A to drop, B to cancel. | One save per drop. |
+| Summary | Tap/A on a Pokémon. Sheet with tabs Info · Stats · Judge · Moves · Ribbons. | Sections below. |
+| Legality | Summary shows `Legal (PKHeX)` or `Not legal · N problems` with `What PKHeX found`. If not legal and it is a PokéBank copy: `Make legal`. | Make legal previews the changes, asks, then changes **only the PokéBank copy**. |
+| Transfer | 1 Open a save (or pick a recent one) · 2 check the game is right (`ⓘ`, `Change`) · 3 choose Copy or Move · 4 select Pokémon on the left · 5 pick the PokéBank box on the right · 6 confirm button `Copy 3 to Box 1`. | Same six steps and words on every platform. |
+| Origin | A Pokémon shows the game it came from with that game's icon. ROM hack imports show the hack (`Pokémon Unbound`), never the game PKHeX stores them as. | Internal version value is untouched. |
+
+## Components
+
+- **Select bar** (`Select bar` pill): white pill with teal outline, **yellow count** on the left, `All`, `Range`, actions, `Done` on the right. Sits in the slot above the grid. Chip list and the `⋯` menu are popovers. Same bar on Boxes and Transfer.
+- **Transfer row**: one slim row: game chip (icon · game · trainer · count, `▾` = recent saves), `ⓘ` details (tag, eggs, notes, `Change`), `Open`, `Import`. `Copy | Move` switch sits in the header.
+- **Box card**: header `◀ Box name ▶`, 6×5 grid, footer with box list and count. Box wallpaper behind the grid (real wallpaper or built-in).
+- **Summary card** sections: hero (art, name, number, level, types, ball, origin icon + game, source tag, legality) then tabs. Wording: `Origin game`, `Source game`, `Conversion notes`, `Met`, `Stored in`.
+- **Game tile**: box art height-fit, or generated colour tile with initials.
+- **Toast**: one line, 3-6 s, for results. **Confirm**: plain question, lists exactly what will change.
+
+## Tokens
+
+Teal `#1cc0b1` (`--teal`), dark teal `#0f9a8d` / `#0b7d73`, background gradient `#e6f8f5 → #c4ede7`, ink `#1f3338`, muted `#6f858a`,
+selection yellow `#ffd23f`, card white, danger `#e5484d`, legal green `#118a4f`, not-checked grey `#5b6670`, Move amber `#f5a300`.
+Radius: pills 20-22 px, cards 16-18 px. Sprites and wallpapers scale pixelated; box art and logos scale smooth.
+
+## Wording (use these exact words)
+
+`Copy` leaves the original where it is, your save isn't touched · `Move` takes it out of the save and puts it in PokéBank ·
+`Select all in this box` (button: `All`) · `Make legal` · `Not legal · N problems` · `Legal (PKHeX)` ·
+`Copies are tagged ★ <game>` · `Copy only, your save won't be touched` (ROM hack saves) · `Nothing selected yet` · `Tap where to put N`.
+
+## 3DS mapping (dual screen: top shows the summary, bottom shows the boxes)
+
+| Web piece | 3DS |
+|---|---|
+| Box card + grid | Bottom screen, touch + D-pad. Same 6×5 grid. |
+| Summary sheet / side panel | Top screen, always showing the Pokémon under the cursor: hover bubble = focus, so the top screen **is** the hover. Tabs on L/R. |
+| Select bar | Strip on the bottom screen above the grid: `N selected`, `All`, `Range`, `Move…`, `⋯`, `Done`. A toggles, Y = select mode, X = Range. Chip list = a list screen on Y-hold. |
+| Transfer row | Bottom screen top strip: save chip, `Open` (file picker), `Import`. The Copy/Move switch is on the shoulder (R). Details (`ⓘ`) = Select. |
+| Two panels (save / PokéBank) | Left/right pages on the bottom screen (L/R flips), top screen shows the focused Pokémon and the plan (`Copy 3 to Box 1`). |
+| Legality / Make legal | Top screen shows the verdict; `Make legal` is a button on the bottom screen that opens a confirm listing the changes. |
+| Box reorder | A on a box in the All view picks it up, D-pad moves it, A drops, B cancels. |
+| Game icons | Same names; art converted to small t3x tiles on the SD card; generated tiles are drawn by the app when a file is missing. |
+| Wallpapers | Bottom screen background under the grid, scaled pixel-exact. |
+
+Other targets: Thor / Linux single screen = the phone layout with D-pad focus; Linux dual screen = the 3DS layout; Android = the phone web layout natively. The wording, step order and component rules above do not change.
