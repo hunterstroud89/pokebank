@@ -907,7 +907,7 @@ $('#import-file').onchange = async e => {
   const files = [...e.target.files]; e.target.value = '';
   if (!files.length) return;
   const saveFiles = files.filter(isSaveFile), pkFiles = files.filter(f => !isSaveFile(f));
-  if (saveFiles.length) await importSaves(saveFiles);
+  if (saveFiles.length) { toast('Saves open on the Transfer tab. Opening there…', 3000); await importSaves(saveFiles); }
   if (!pkFiles.length) return;
   const box = homeBoxes()[boxIdx];
   let ok = 0; const errs = [];
@@ -979,6 +979,8 @@ const trSaveObj = () => saves[trSave] || hackSaves[trSave] || null;
 const trList = () => hackSaves[trSave] ? hackSaves[trSave].list : (savePkms[trSave] || []);
 const trBoxList = () => hackSaves[trSave] ? hackSaves[trSave].boxes : saveBoxes(trList());
 const saveLabel = s => s.hack ? s.gameLabel : gameName(s.displayedVersion ?? s.version);
+// PKVault ships a bundled Emerald save ("RoC"). It is labelled as a sample so it isn't mistaken for the user's own.
+const isSampleSave = s => !!s && /pokemon-emerald-sample\.sav$/i.test(s.path || '');
 function renderTrOptions() {
   const s = trSaveObj();
   if (s && s.hack) trMode = 'copy'; // hack saves are read-only: Copy only
@@ -1007,8 +1009,10 @@ $('#tr-game-other').oninput = e => { trGameOther = e.target.value; };
 function renderTransfer() {
   renderTrOptions();
   const sel = $('#tr-save');
-  const opts = [...Object.values(saves), ...Object.values(hackSaves)].map(s => `<option value="${esc(s.id)}">${esc(s.trainerName)} · ${esc(saveLabel(s))}</option>`).join('') || '<option>No save loaded</option>';
+  const all = [...Object.values(saves), ...Object.values(hackSaves)];
+  const opts = all.map(s => `<option value="${esc(s.id)}">${isSampleSave(s) ? `Sample save (${esc(saveLabel(s))})` : `${esc(s.trainerName)} · ${esc(saveLabel(s))}`}</option>`).join('') || '<option>No save open</option>';
   if (sel.innerHTML !== opts) sel.innerHTML = opts;
+  $('#tr-empty').hidden = all.length > 0;
   if (trSave) sel.value = trSave;
   const list = trList();
   const sb = trBoxList();
@@ -1050,6 +1054,9 @@ $('#bk-prev').onclick = () => { bkIdx = step(bkIdx, homeBoxes().length, -1); ren
 $('#bk-next').onclick = () => { bkIdx = step(bkIdx, homeBoxes().length, 1); renderTransfer(); };
 $('#tr-save').onchange = e => { trSave = e.target.value; svIdx = 0; trPick = null; renderTransfer(); };
 $('#tr-refresh').onclick = async () => { await load(); renderTransfer(); };
+// Transfer tab: open a game save (official or Pokémon Unbound) and show its boxes beside the bank
+$('#tr-open').onclick = () => $('#tr-open-file').click();
+$('#tr-open-file').onchange = async e => { const files = [...e.target.files]; e.target.value = ''; if (files.length) await importSaves(files); };
 
 function freeSlot(list, boxId, count) { const used = new Set(inBox(list, boxId).map(p => p.boxSlot)); for (let i = 0; i < count; i++) if (!used.has(i)) return i; return -1; }
 async function movePkm(p, sourceSaveId, targetSaveId, targetBoxId, slot) {
