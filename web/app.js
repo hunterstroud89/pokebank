@@ -194,9 +194,18 @@ function bindSlot(el, box) {
   };
 }
 function bindGrid(box) { $$('#grid .slot').forEach(el => bindSlot(el, box)); }
-/* Re-draw only the grid slots whose Pokémon (or select/dim state) changed, and only when the grid
-   on screen is the box being shown. Existing <img> nodes are moved rather than re-created, so sprites
-   never reload or flash. Returns false when a full renderBoxes() is needed instead. */
+/* Re-draw only the grid slots whose Pokémon changed, and only when the grid on screen is the box being
+   shown. A slot that still holds the same Pokémon keeps its element and its <img> untouched (only its
+   select / dim / pick classes are synced in place), so after a drop nothing but the moved or swapped slots
+   repaints. Before, every slot was compared by outerHTML; the live <img> carries runtime attributes
+   (sprfit class, inline vars, data-spr-url), so no slot ever matched and every <img> was removed and
+   re-inserted on each drop, which made all sprites flash on iOS. Returns false when a full renderBoxes()
+   is needed instead. */
+const SLOT_STATE = ['sel', 'pick', 'dim'];
+function slotCore(el) { // what the slot shows, ignoring runtime-only attributes and state classes
+  const i = el.querySelector('img');
+  return [el.dataset.id || '', el.dataset.slot, i ? i.getAttribute('src') : '', el.getAttribute('draggable'), el.querySelector('.shiny') ? 1 : 0, (el.querySelector('.mk') || {}).textContent || ''].join('|');
+}
 function patchGrid(box) {
   const hb = homeBoxes();
   if (!box || hb[boxIdx] !== box) return false;
@@ -207,7 +216,7 @@ function patchGrid(box) {
   if (els.length !== want.length) return false;
   want.forEach((w, i) => {
     const el = els[i];
-    if (el.outerHTML === w.outerHTML) return;
+    if (slotCore(el) === slotCore(w)) { SLOT_STATE.forEach(c => el.classList.toggle(c, w.classList.contains(c))); return; }
     const oi = el.querySelector('img'), wi = w.querySelector('img');
     if (oi && wi && oi.getAttribute('src') === wi.getAttribute('src')) wi.replaceWith(oi); // keep the loaded sprite
     el.replaceWith(w);
