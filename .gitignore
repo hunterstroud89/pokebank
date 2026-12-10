@@ -40,3 +40,6 @@ web/3ds/*.cia
 # real box wallpapers live only on the server (personal use), never in git
 web/wallpapers/real/
 web/gameicons/
+
+# animated sprites cache (server only; fetched from Pokémon Showdown)
+web/sprites-ani/
