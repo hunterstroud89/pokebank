@@ -305,7 +305,8 @@ function renderBoxes() {
   const hb = homeBoxes();
   if (boxIdx >= hb.length) boxIdx = Math.max(0, hb.length - 1);
   const box = hb[boxIdx];
-  if (bnEditing !== (box && String(box.id))) { bnEditing = null; bnShowInput(false); $('#boxname').textContent = box ? box.name : 'No boxes'; }
+  if (bnEditing !== (box && String(box.id))) { bnEditing = null; bnShowInput(false); $('#boxname .bn-name').textContent = box ? box.name : 'No boxes'; }
+  bnSetCount(box ? inBox(pkms, box.id).length : null);
   $('#boxcard').style.background = wallOf(box);
   if (!patchGrid(box)) $('#grid').innerHTML = gridHtml(pkms, box, { filter: true, selSet: selected, drag: !selMode, focusId: boxFocusId() });
   const cnt = box ? inBox(pkms, box.id).length : 0;
@@ -315,6 +316,7 @@ function renderBoxes() {
   renderTable(); renderAll(); bindGrid(box); renderLandPanels();
   fitBoxGrid();
   updateSelBar();
+  if (!$('#bpick').hidden) bpRender();
 }
 function bindSlot(el, box) {
   el.onclick = e => { if (td.suppressClick) return; onSlotTap(box, +el.dataset.slot, el.dataset.id, e); };
@@ -735,7 +737,12 @@ $('#add-box').onclick = addBox;
    or a long-press / right-click on the name, opens Box options (wallpaper, move, delete). Nothing is saved with a button. */
 let bnEditing = null, bnPress = null, bnLongFired = false;
 function bnShowInput(on) {
-  $('#boxname').hidden = on; $('#boxname-edit').hidden = !on; $('#box-more').hidden = on;
+  $('#boxname').hidden = on; $('#boxname-edit').hidden = !on; $('#box-more').hidden = on; $('#bn-list').hidden = on; $('.bnwrap').classList.toggle('editing', on);
+}
+/* Box count on the right of the name pill, like HOME's "Bank 1      4" */
+function bnSetCount(n) {
+  const t = n == null ? '' : String(n);
+  $('#bn-count').textContent = t;
 }
 function bnStart() {
   const box = homeBoxes()[boxIdx]; if (!box || bnEditing) return;
@@ -749,11 +756,11 @@ async function bnEnd(save) {
   const inp = $('#boxname-edit'), name = inp.value.trim();
   bnShowInput(false);
   const box = homeBoxes().find(b => String(b.id) === id);
-  $('#boxname').textContent = box ? box.name : 'No boxes';
+  $('#boxname .bn-name').textContent = box ? box.name : 'No boxes';
   if (!save || !box || !name || name === box.name) return;
-  $('#boxname').textContent = name.slice(0, 64); // show it straight away, then save
+  $('#boxname .bn-name').textContent = name.slice(0, 64); // show it straight away, then save
   try { await updateBox(box, { boxName: name.slice(0, 64) }); await load(); }
-  catch (e) { $('#boxname').textContent = box.name; toast('Rename failed: ' + e.message, 5000); }
+  catch (e) { $('#boxname .bn-name').textContent = box.name; toast('Rename failed: ' + e.message, 5000); }
 }
 $('#boxname').onclick = () => { if (bnLongFired) { bnLongFired = false; return; } bnStart(); };
 $('#boxname').addEventListener('keydown', e => { if (e.key === 'F2') { e.preventDefault(); bnStart(); } });
@@ -793,6 +800,55 @@ function boxJump() {
   };
 }
 $('#box-jump').onclick = boxJump;
+
+/* Slim box picker on the Box page (HOME's label list): a list button on the left of the name pill opens a popover under the
+   pill with a search field and one pill row per box (wallpaper chip · name · count). The current box has a check. It is an
+   overlay, so nothing moves. Closes with ✕, Esc, a click outside, or after jumping. Read-only: it only changes which box is shown. */
+function bpRender() {
+  const hb = homeBoxes(), q = $('#bp-search').value.trim().toLowerCase();
+  const rows = hb.map((b, i) => ({ b, i })).filter(({ b }) => !q || b.name.toLowerCase().includes(q));
+  $('#bp-list').innerHTML = rows.map(({ b, i }) => `<button class="bp-row${i === boxIdx ? ' cur' : ''}" role="option" aria-selected="${i === boxIdx}" data-i="${i}" data-id="${esc(b.id)}"><span class="bp-chip" style="background:${wallOf(b)}">${i === boxIdx ? '<i class="bp-check">✓</i>' : ''}</span><span class="bp-name">${esc(b.name)}</span><span class="bp-count">${inBox(pkms, b.id).length}</span></button>`).join('')
+    || `<p class="bp-empty muted">No box called “${esc($('#bp-search').value.trim())}”</p>`;
+  $$('#bp-list .bp-row').forEach(btn => btn.onclick = () => {
+    const i = homeBoxes().findIndex(b => String(b.id) === btn.dataset.id); // by id: a new box may have been added meanwhile
+    if (i >= 0) boxIdx = i;
+    bpOpen(false); setBoxView('box'); renderBoxes();
+  });
+}
+function bpPlace() { // line the popover up with the name pill (the arrows sit on either side)
+  const pop = $('#bpick'), head = $('#view-box .boxhead'), w = $('.bnwrap').getBoundingClientRect(), h = head.getBoundingClientRect();
+  pop.style.left = (w.left - h.left) + 'px'; pop.style.width = w.width + 'px';
+}
+window.addEventListener('resize', () => { if (!$('#bpick').hidden) bpPlace(); });
+function bpOpen(open) {
+  const pop = $('#bpick');
+  if (open && bnEditing) return;
+  pop.hidden = !open;
+  if (open) bpPlace();
+  $('#bn-list').setAttribute('aria-expanded', open);
+  $('#bn-list').classList.toggle('on', open);
+  if (!open) return;
+  $('#bp-search').value = '';
+  bpRender();
+  const cur = $('#bp-list .bp-row.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) $('#bp-search').focus({ preventScroll: true });
+}
+$('#bn-list').onclick = e => { e.stopPropagation(); bpOpen($('#bpick').hidden); };
+$('#bp-close').onclick = () => { bpOpen(false); $('#bn-list').focus(); };
+$('#bp-search').oninput = bpRender;
+$('#bp-search').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); const first = $('#bp-list .bp-row'); if (first) first.click(); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); const first = $('#bp-list .bp-row'); if (first) first.focus(); }
+});
+$('#bp-list').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const rows = $$('#bp-list .bp-row'), i = rows.indexOf(document.activeElement);
+  const n = e.key === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : i - 1;
+  if (n < 0) $('#bp-search').focus(); else if (rows[n]) rows[n].focus();
+});
+document.addEventListener('pointerdown', e => { if (!$('#bpick').hidden && !e.target.closest('#bpick, #bn-list')) bpOpen(false); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#bpick').hidden) { e.preventDefault(); bpOpen(false); $('#bn-list').focus(); } });
 
 /* ---------- filter & sort ---------- */
 function opts(list, cur, all = 'Any') { return `<option value="">${all}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join(''); }
