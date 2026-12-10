@@ -119,7 +119,29 @@ function homeBoxes() {
 const inBox = (list, boxId) => list.filter(p => String(p.boxId) === String(boxId));
 const homePkms = () => { const ids = new Set(homeBoxes().map(b => String(b.id))); return pkms.filter(p => ids.has(String(p.boxId))); };
 const boxOf = p => boxes.find(b => String(b.id) === String(p.boxId));
-const wallOf = box => (WALLS[(meta.boxes[box && box.id] || {}).wall] || WALLS.teal)[1];
+/* A wallpaper is a built-in key (teal, forest, ...) or "real:<file>" for an image the user put in wallpapers/real/ on the server */
+const wallCss = k => typeof k === 'string' && k.startsWith('real:')
+  ? `url(wallpapers/real/${encodeURI(k.slice(5))}) center/100% 100% no-repeat, #3fd0c3`
+  : (WALLS[k] || WALLS.teal)[1];
+const wallOf = box => wallCss((meta.boxes[box && box.id] || {}).wall);
+let realWalls; // manifest of real wallpapers (null = none installed), loaded once
+async function loadRealWalls() {
+  if (realWalls !== undefined) return realWalls;
+  try {
+    const r = await fetch(DIR + 'wallpapers/real/manifest.json', { cache: 'no-store' });
+    const m = r.ok && /json/.test(r.headers.get('content-type') || '') ? await r.json() : null;
+    realWalls = m && Array.isArray(m.wallpapers) && m.wallpapers.length ? m.wallpapers.filter(w => w && w.file && w.name) : null;
+  } catch { realWalls = null; }
+  return realWalls;
+}
+function realWallsHtml(list, cur) {
+  const groups = new Map();
+  list.forEach(w => { const k = w.game || 'Other'; (groups.get(k) || groups.set(k, []).get(k)).push(w); });
+  return `<div class="fld">Real wallpapers</div>` + [...groups].map(([game, ws]) => {
+    const open = ws.some(w => 'real:' + w.file === cur);
+    return `<details class="rwgroup" ${open ? 'open' : ''}><summary>${esc(game)} <small>${ws.length}</small></summary><div class="walls real">${ws.map(w => `<button data-wall="real:${esc(w.file)}" class="${'real:' + w.file === cur ? 'on' : ''}" style="background:${wallCss('real:' + w.file)}" title="${esc(w.name)}"><span>${esc(w.name)}</span></button>`).join('')}</div></details>`;
+  }).join('');
+}
 
 function filterCount() { return Object.entries(filt).filter(([k, v]) => v !== '' && v !== false).length; }
 function matches(p) {
@@ -571,7 +593,7 @@ if (window.PointerEvent) {
   document.addEventListener('touchcancel', () => { tdCancelPending(); if (td.active) tdEnd(); }, { passive: true });
 }
 // stop iOS from scrolling/bouncing the page once a drag has started
-document.addEventListener('touchmove', e => { if (td.active && e.cancelable) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if ((td.active || bd.active) && e.cancelable) e.preventDefault(); }, { passive: false });
 document.addEventListener('contextmenu', e => { if (td.active || (e.target.closest && e.target.closest('#grid .slot[data-id]'))) e.preventDefault(); });
 document.addEventListener('selectstart', e => { if (td.active || (e.target.closest && e.target.closest('#grid .slot'))) e.preventDefault(); });
 
@@ -639,11 +661,14 @@ function boxOptions() {
     <label class="fld">Name <input id="bo-name" maxlength="64" value="${esc(box.name)}"></label>
     <div class="fld">Wallpaper</div>
     <div class="walls">${Object.entries(WALLS).map(([k, [n, bg]]) => `<button data-wall="${k}" class="${k === cur ? 'on' : ''}" style="background:${bg}" title="${n}"><span>${n}</span></button>`).join('')}</div>
+    <div id="bo-real"></div>
     <div class="row2"><button id="bo-left" ${boxIdx === 0 ? 'disabled' : ''}>◀ Move left</button><button id="bo-right" ${boxIdx === hb.length - 1 ? 'disabled' : ''}>Move right ▶</button></div>
     <div class="row2"><button id="bo-save" class="primary">Save</button><button id="bo-del" class="danger" ${count || hb.length < 2 ? 'disabled' : ''}>Delete box</button></div>
     <p class="muted${count ? ' warn' : ''}" id="bo-del-note">${esc(boxDeleteNote(count, hb.length))}</p>`);
   let wall = cur;
-  $$('#sheet-body .walls button').forEach(b => b.onclick = () => { wall = b.dataset.wall; $$('#sheet-body .walls button').forEach(x => x.classList.toggle('on', x === b)); $('#boxcard').style.background = WALLS[wall][1]; });
+  // one delegated handler, so the real-wallpaper buttons added later work too
+  $('#sheet-body').onclick = e => { const b = e.target.closest('.walls button'); if (!b) return; wall = b.dataset.wall; $$('#sheet-body .walls button').forEach(x => x.classList.toggle('on', x === b)); $('#boxcard').style.background = wallCss(wall); };
+  loadRealWalls().then(list => { const h = $('#bo-real'); if (list && h && h.isConnected) h.innerHTML = realWallsHtml(list, wall); });
   $('#bo-save').onclick = async () => {
     try {
       const nm2 = $('#bo-name').value.trim();
@@ -786,18 +811,134 @@ function renderLandPreview() {
 panelMQ.addEventListener && panelMQ.addEventListener('change', () => renderBoxes());
 landMQ.addEventListener && landMQ.addEventListener('change', () => renderBoxes());
 
-/* ---------- all boxes overview ---------- */
-function renderAll() {
-  const hb = homeBoxes();
-  $('#allboxes').innerHTML = hb.map((b, i) => {
-    const here = inBox(pkms, b.id);
-    let g = '';
-    for (let s = 0; s < Math.max(30, b.slotCount); s++) { const p = here.find(x => x.boxSlot === s); g += `<div>${p ? `<img src="${sprite(p)}" loading="lazy" alt="">` : ''}</div>`; }
-    return `<div class="mini" data-box="${i}" style="background:${wallOf(b)}"><h4><span>${esc(b.name)}</span><span>${here.length}/${b.slotCount}</span></h4><div class="g">${g}</div></div>`;
-  }).join('') + `<button class="mini add" id="all-add"><span>＋</span>Add box</button>`;
-  $$('.mini[data-box]').forEach(el => el.onclick = () => { boxIdx = +el.dataset.box; setBoxView('box'); renderBoxes(); });
-  $('#all-add').onclick = addBox;
+/* ---------- all boxes overview (drag a whole box to reorder) ----------
+   Boxes are patched in place by id (a box whose contents did not change keeps its element and sprites), so a
+   reorder only moves elements. PKVault keeps a per-bank `order` on each box (renumbered 0,10,20… after every
+   change); a drop sends ONE update for the dragged box with an order value between its new neighbours. */
+const bd = { id: null, active: false, pend: null, timer: null, ghost: null, drop: null, suppress: false, raf: 0, y: 0 };
+function miniSig(b, here) { return [b.name, here.length, b.slotCount, wallOf(b), here.map(p => p.boxSlot + ':' + sprite(p)).join(',')].join('|'); }
+function miniHtml(b, i, here) {
+  let g = '';
+  for (let s = 0; s < Math.max(30, b.slotCount); s++) { const p = here.find(x => x.boxSlot === s); g += `<div>${p ? `<img src="${sprite(p)}" loading="lazy" alt="">` : ''}</div>`; }
+  return `<div class="mini" data-box="${i}" data-id="${esc(b.id)}" draggable="${!window.matchMedia('(hover: none)').matches}" style="background:${wallOf(b)}"><h4><span>${esc(b.name)}</span><span>${here.length}/${b.slotCount}</span></h4><div class="g">${g}</div></div>`;
 }
+function renderAll() {
+  const hb = homeBoxes(), host = $('#allboxes');
+  const have = new Map([...host.querySelectorAll('.mini[data-id]')].map(e => [e.dataset.id, e]));
+  let add = $('#all-add');
+  if (!add) { add = document.createElement('button'); add.className = 'mini add'; add.id = 'all-add'; add.innerHTML = '<span>＋</span>Add box'; add.onclick = addBox; host.appendChild(add); }
+  let prev = null;
+  hb.forEach((b, i) => {
+    const here = inBox(pkms, b.id), sig = miniSig(b, here);
+    let el = have.get(String(b.id));
+    if (!el || el.dataset.sig !== sig) {
+      const t = document.createElement('template'); t.innerHTML = miniHtml(b, i, here);
+      const n = t.content.firstElementChild; n.dataset.sig = sig;
+      if (el) el.replaceWith(n); el = n;
+    }
+    el.dataset.box = i;
+    if ((prev ? prev.nextElementSibling : host.firstElementChild) !== el) host.insertBefore(el, prev ? prev.nextSibling : host.firstChild);
+    prev = el;
+  });
+  const ids = new Set(hb.map(b => String(b.id)));
+  have.forEach((e, id) => { if (!ids.has(id)) e.remove(); });
+  host.appendChild(add);
+}
+$('#allboxes').onclick = e => {
+  const el = e.target.closest('.mini[data-id]'); if (!el || bd.suppress) return;
+  boxIdx = +el.dataset.box; setBoxView('box'); renderBoxes();
+};
+function boxDropAt(x, y) { // which box (and which side of it) is under the pointer
+  const el = document.elementFromPoint(x, y), m = el && el.closest && el.closest('#allboxes .mini[data-id]');
+  if (!m || m.dataset.id === bd.id) return null;
+  const r = m.getBoundingClientRect();
+  return { id: m.dataset.id, el: m, before: x < r.left + r.width / 2 };
+}
+function boxDropMark(t) {
+  $$('#allboxes .drop-before,#allboxes .drop-after').forEach(e => { if (!t || e !== t.el) e.classList.remove('drop-before', 'drop-after'); });
+  if (t) { t.el.classList.toggle('drop-before', t.before); t.el.classList.toggle('drop-after', !t.before); }
+  bd.drop = t;
+}
+function boxDragEnd() {
+  clearTimeout(bd.timer); bd.timer = null; bd.pend = null; cancelAnimationFrame(bd.raf);
+  if (bd.ghost) bd.ghost.remove(); bd.ghost = null;
+  $$('#allboxes .dragging,#allboxes .drop-before,#allboxes .drop-after,#allboxes .pressing').forEach(e => e.classList.remove('dragging', 'drop-before', 'drop-after', 'pressing'));
+  document.body.classList.remove('bdrag');
+  bd.active = false; bd.id = null; bd.drop = null;
+}
+function boxDragDrop() {
+  const id = bd.id, t = bd.drop;
+  boxDragEnd();
+  if (id && t) reorderBox(id, t.id, t.before);
+}
+/* move box `id` next to `targetId`: show it at once, then save */
+function reorderBox(id, targetId, before) {
+  const hb = homeBoxes(), moving = hb.find(b => String(b.id) === String(id));
+  if (!moving) return;
+  const rest = hb.filter(b => b !== moving), ti = rest.findIndex(b => String(b.id) === String(targetId));
+  if (ti < 0) return;
+  const at = before ? ti : ti + 1, list = rest.slice(); list.splice(at, 0, moving);
+  if (list.every((b, i) => b === hb[i])) return;
+  const prev = list[at - 1], next = list[at + 1];
+  const order = prev && next ? Math.floor((prev.order + next.order) / 2) : prev ? prev.order + 10 : next.order - 10;
+  const curId = (hb[boxIdx] || {}).id;
+  list.forEach((b, i) => { b.order = i * 10; }); // what PKVault renumbers to
+  boxIdx = Math.max(0, homeBoxes().findIndex(b => String(b.id) === String(curId)));
+  renderBoxes();
+  syncBoxOrder(moving, order);
+}
+function syncBoxOrder(box, order) {
+  pendingMoves++;
+  moveQueue = moveQueue.then(() => updateBox(box, { order })).catch(e => {
+    moveSyncFailed = true; toast('Box order failed to save: ' + e.message, 5000);
+  }).then(async () => {
+    pendingMoves--;
+    if (pendingMoves === 0 && moveSyncFailed) { moveSyncFailed = false; await load(); toast('Reloaded the boxes from the server', 3000); }
+  });
+}
+/* desktop: normal drag and drop */
+(() => {
+  const host = $('#allboxes');
+  host.addEventListener('dragstart', e => {
+    const m = e.target.closest('.mini[data-id]'); if (!m) return;
+    bd.id = m.dataset.id; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'box:' + bd.id);
+    setTimeout(() => m.classList.add('dragging'), 0);
+  });
+  host.addEventListener('dragover', e => { if (!bd.id) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; boxDropMark(boxDropAt(e.clientX, e.clientY)); });
+  host.addEventListener('drop', e => { if (!bd.id) return; e.preventDefault(); bd.drop = boxDropAt(e.clientX, e.clientY); boxDragDrop(); });
+  host.addEventListener('dragend', () => { bd.suppress = true; setTimeout(() => bd.suppress = false, 300); boxDragEnd(); });
+  /* phone: press and hold a box, then drag it */
+  host.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' || bd.active) return;
+    const m = e.target.closest('.mini[data-id]'); if (!m) return;
+    bd.pend = { x: e.clientX, y: e.clientY, el: m }; m.classList.add('pressing'); clearTimeout(bd.timer);
+    bd.timer = setTimeout(() => {
+      const q = bd.pend; if (!q) return; bd.pend = null; q.el.classList.remove('pressing');
+      bd.active = true; bd.id = q.el.dataset.id; q.el.classList.add('dragging'); document.body.classList.add('bdrag');
+      const g = document.createElement('div'); g.className = 'box-ghost'; g.textContent = (q.el.querySelector('h4 span') || {}).textContent || 'Box'; document.body.appendChild(g); bd.ghost = g;
+      boxDragMove(q.x, q.y);
+      if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
+    }, 350);
+  }, { passive: true });
+  host.addEventListener('contextmenu', e => { if (e.target.closest('.mini[data-id]')) e.preventDefault(); });
+})();
+function boxDragMove(x, y) {
+  if (!bd.ghost) return;
+  bd.ghost.style.transform = `translate(${x}px, ${y}px)`; bd.y = y;
+  boxDropMark(boxDropAt(x, y));
+  cancelAnimationFrame(bd.raf);
+  const scroll = () => { if (!bd.active) return; const h = window.innerHeight; if (bd.y < 80) window.scrollBy(0, -14); else if (bd.y > h - 80) window.scrollBy(0, 14); bd.raf = requestAnimationFrame(scroll); };
+  bd.raf = requestAnimationFrame(scroll);
+}
+document.addEventListener('pointermove', e => {
+  if (bd.pend && Math.hypot(e.clientX - bd.pend.x, e.clientY - bd.pend.y) > 10) { clearTimeout(bd.timer); bd.pend.el.classList.remove('pressing'); bd.pend = null; }
+  if (bd.active) boxDragMove(e.clientX, e.clientY);
+}, { passive: true });
+document.addEventListener('pointerup', e => {
+  clearTimeout(bd.timer); if (bd.pend) { bd.pend.el.classList.remove('pressing'); bd.pend = null; }
+  if (bd.active) { bd.drop = boxDropAt(e.clientX, e.clientY) || bd.drop; bd.suppress = true; setTimeout(() => bd.suppress = false, 400); boxDragDrop(); }
+}, { passive: true });
+document.addEventListener('pointercancel', () => { if (bd.active || bd.pend) boxDragEnd(); }, { passive: true });
 
 /* ---------- summary sheet ---------- */
 function hexChart(stats, base) {

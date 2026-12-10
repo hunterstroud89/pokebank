@@ -36,3 +36,6 @@ web/3ds/*.cia
 # OS / editor noise
 .DS_Store
 ._*
+
+# real box wallpapers live only on the server (personal use), never in git
+web/wallpapers/real/
