@@ -1053,3 +1053,9 @@ img.pxa.pxfit,img.pxs.pxfit{width:100%!important;height:100%!important;object-fi
 /* ---- Round 8: small pixel sprites scale up (fractional scale allowed) so the visible Pokémon fills the target; the canvas may overflow the slot, which clips it ---- */
 img.pxa:not(.pxfit),img.pxs:not(.pxfit){object-fit:fill}
 .ptable td.c-spr,.ptable tbody td:first-child{overflow:hidden}
+/* Round 8: beat the older "#grid .slot img { width:86% !important }" rule so the computed crisp size (--ps) actually applies */
+#grid .slot img.pxa, #grid .slot img.pxs, .slot img.pxa, .slot img.pxs, .mini .g img.pxa, .mini .g img.pxs, .drag-ghost img.pxa, .drag-ghost img.pxs,
+.hm-rb-grid img.pxa, .hm-rb-grid img.pxs, .ptable td img.pxa, .ptable td img.pxs, .sum-hero2 .sum-spr img.pxa, .sum-hero2 .sum-spr img.pxs, .pkc-art img.pxa, .pkc-art img.pxs, .hm-feat-art img.pxa, .hm-feat-art img.pxs {
+  width: calc(var(--cw, 96) * var(--ps, 1) * 1px) !important; height: calc(var(--ch, 96) * var(--ps, 1) * 1px) !important;
+  max-width: none !important; max-height: none !important; object-fit: fill !important;
+}
