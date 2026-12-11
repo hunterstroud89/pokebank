@@ -1052,3 +1052,4 @@ img.pxa.pxfit,img.pxs.pxfit{width:100%!important;height:100%!important;object-fi
 .sum-hero2 .sum-spr, .pkc-art, .hm-feat-art{align-items:flex-end!important;justify-content:center!important}
 /* ---- Round 8: small pixel sprites scale up (fractional scale allowed) so the visible Pokémon fills the target; the canvas may overflow the slot, which clips it ---- */
 img.pxa:not(.pxfit),img.pxs:not(.pxfit){object-fit:fill}
+.ptable td.c-spr,.ptable tbody td:first-child{overflow:hidden}

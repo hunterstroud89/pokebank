@@ -1400,7 +1400,7 @@ function pxFit(i) {
   // scale so the visible Pokémon is about the target size; the canvas may stick out of the frame (slots clip it) as long as the visible part fits
   let s = Math.min(T / M, (fw * 0.98) / mW, (fh * 0.98) / mH);
   const whole = Math.round(s);
-  if (whole >= 1 && Math.abs(whole - s) <= 0.2 && whole * mW <= fw && whole * mH <= fh) s = whole; // prefer a crisp whole-number scale when it is close
+  if (whole >= 1 && Math.abs(whole - s) <= 0.1 && whole * mW <= fw && whole * mH <= fh) s = whole; // prefer a crisp whole-number scale when it is close
   // always size explicitly (also below 1x): the canvas may stick out of the frame, which the slot clips, while the visible Pokémon stays inside
   i.style.setProperty('--ps', +Math.max(s, 0.1).toFixed(3)); i.classList.remove('pxfit');
 }
