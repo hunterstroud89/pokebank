@@ -1349,8 +1349,15 @@ function homeUrlK(k, sh, fem) { // the still HOME render for species/form key, o
   return `${DIR}sprites-home/${d}${st}.png`;
 }
 const aniKey = (k, sh) => k + (sh ? 's' : '');
-function aniUrlK(k, sh) { const key = aniKey(k, sh); return ANI && ANI[key] ? `${DIR}sprites-ani/${key}.gif` : ''; }
-function stillUrlK(k, sh) { const key = aniKey(k, sh); return STILL && STILL.b[key] ? `${DIR}sprites-ani-still/${key}.png` : ''; }
+/* a form with no animated sprite of its own (e.g. White-Striped Basculin, 550f2) uses its species' base sprite instead of the old one */
+const hasAni = key => !!(ANI && ANI[key]) || !!(STILL && STILL.b[key]);
+function baseKey(k, sh) {
+  if (!/f\d/.test(k)) return k;
+  const base = k.replace(/f\d+$/, '');
+  return hasAni(aniKey(k, sh)) || !hasAni(aniKey(base, sh)) ? k : base;
+}
+function aniUrlK(k0, sh) { const key = aniKey(baseKey(k0, sh), sh); return ANI && ANI[key] ? `${DIR}sprites-ani/${key}.gif` : ''; }
+function stillUrlK(k0, sh) { const key = aniKey(baseKey(k0, sh), sh); return STILL && STILL.b[key] ? `${DIR}sprites-ani-still/${key}.png` : ''; }
 /* what an <img> should show right now. role 'hero' = big view, 'still' = grids and lists. kind: 'pxa' animated pixel GIF, 'pxs' frozen first frame, 'hr' HOME render, '' old sprite */
 function pickSrc(role, k, sh, fem, spr, f) {
   f = f || {};
@@ -1382,18 +1389,21 @@ matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', sync
 const PX_STEPS = [1, 2, 3, 4, 5, 6];
 function pxFit(i) {
   if (!i.naturalWidth || !i.dataset.k) return;
-  const b = STILL && STILL.b[aniKey(i.dataset.k, +i.dataset.sh)];
+  const b = STILL && STILL.b[aniKey(baseKey(i.dataset.k, +i.dataset.sh), +i.dataset.sh)];
   const cw = b ? b[0] : i.naturalWidth, ch = b ? b[1] : i.naturalHeight, vw = b ? b[4] : cw, vh = b ? b[5] : ch;
   const par = i.parentElement; if (!par) return;
   const fw = par.clientWidth, fh = par.clientHeight; if (!fw || !fh) return;
   const frame = Math.min(fw, fh), big = (i.dataset.role || 'still') === 'hero';
   const T = frame * (big ? 0.78 : 0.86); // target longer side of the visible Pokémon
-  const fit = PX_STEPS.filter(s => s * cw <= fw + 0.5 && s * ch <= fh + 0.5);
+  const M = Math.max(vw, vh), mW = Math.max(vw, 1), mH = Math.max(vh, 1);
   i.style.setProperty('--cw', cw); i.style.setProperty('--ch', ch);
-  if (fit.length) {
-    const s = fit.reduce((a, c) => Math.abs(c * Math.max(vw, vh) - T) < Math.abs(a * Math.max(vw, vh) - T) ? c : a, fit[0]);
-    i.style.setProperty('--ps', s); i.classList.remove('pxfit');
-  } else { // bigger than its frame even at 1x: keep 1x as the layout size and let object-fit contain shrink it
+  // scale so the visible Pokémon is about the target size; the canvas may stick out of the frame (slots clip it) as long as the visible part fits
+  let s = Math.min(T / M, (fw * 0.98) / mW, (fh * 0.98) / mH);
+  const whole = Math.round(s);
+  if (whole >= 1 && Math.abs(whole - s) <= 0.2 && whole * mW <= fw && whole * mH <= fh) s = whole; // prefer a crisp whole-number scale when it is close
+  if (s >= 1) {
+    i.style.setProperty('--ps', +s.toFixed(3)); i.classList.remove('pxfit');
+  } else { // even 1x is too big for the frame: keep 1x and let object-fit contain shrink it
     i.style.setProperty('--ps', 1); i.classList.add('pxfit');
   }
 }
