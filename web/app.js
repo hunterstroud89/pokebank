@@ -82,11 +82,9 @@ const PREF = { get: (k, d) => { try { const v = localStorage.getItem('pokebank.'
 const prefOn = (k, d) => PREF.get(k, d ? '1' : '0') === '1';
 function applyLook() {
   document.documentElement.classList.toggle('calm', prefOn('calm', false));
-  document.documentElement.classList.toggle('pixel', PREF.get('sprites', '3d') === 'pixel');
   if (typeof syncAni === 'function') syncAni();
   const c = $('#hm-cubes'); if (c) c.hidden = !prefOn('cubes', true);
 }
-document.documentElement.classList.toggle('pixel', PREF.get('sprites', '3d') === 'pixel');
 const TIPS = [
   'Press and hold a Pokémon to pick it up, then drop it on another slot, box or the box strip. On a computer you can just drag it.',
   'Tap ☑ in a box to select several Pokémon, then move, export or release them together.',
@@ -173,9 +171,9 @@ function renderSettings() {
       <label class="set-row set-in"><span><b>Trainer name</b><small>Shown on the home screen. Kept on this device only.</small></span><input id="set-name" type="text" maxlength="20" placeholder="Trainer" value="${esc(PREF.get('name', ''))}" autocomplete="off"></label>
     </section>
     <section class="set-card"><h4>Look</h4>
-      <div class="set-row"><span><b>Sprite style</b><small>3D: smooth 3D renders in the boxes, animated models in the big views. Pixel: the old pixel sprites everywhere.</small></span><span class="set-seg" role="group" aria-label="Sprite style"><button type="button" data-sprites="3d">3D</button><button type="button" data-sprites="pixel">Pixel</button></span></div>
+      <div class="set-row"><span><b>Box sprites</b><small>Pixel: the animated pixel sprite, frozen on its first frame. 3D: the still 3D HOME renders. Only the boxes and lists; the pop-up, side card and featured Pokémon always use the animated pixel sprite.</small></span><span class="set-seg" role="group" aria-label="Box sprites"><button type="button" data-boxspr="pixel">Pixel</button><button type="button" data-boxspr="3d">3D</button></span></div>
       ${tog('cubes', true, 'Floating cubes', 'The slow mint cubes behind the home screen.')}
-      ${tog('calm', false, 'Calm mode', 'Turns off cubes and the shiny sparkle, and shows still sprites instead of the animated models. PokéBank also does this by itself if your device asks for reduced motion.')}
+      ${tog('calm', false, 'Calm mode', 'Turns off cubes and the shiny sparkle, and freezes the animated pixel sprites on their first frame. PokéBank also does this by itself if your device asks for reduced motion.')}
       ${tog('tips', true, 'Tips on the home screen', 'One short tip at a time. Tap ✕ on a tip to hide it until your next visit.')}
       <p class="set-note">Each box has its own wallpaper. Tap the box name (or hold it / right-click) and choose Box options.</p>
     </section>
@@ -188,9 +186,9 @@ function renderSettings() {
     <section class="set-card"><h4>3DS</h4>
       <button class="pillbtn set-go" data-screen="3ds">Open the 3DS app page →</button>
     </section>`;
-  const spSync = () => $$('#settings-body [data-sprites]').forEach(b => { const on = b.dataset.sprites === PREF.get('sprites', '3d'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  const spSync = () => $$('#settings-body [data-boxspr]').forEach(b => { const on = b.dataset.boxspr === PREF.get('boxSprites', 'pixel'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   spSync();
-  $$('#settings-body [data-sprites]').forEach(b => b.onclick = () => { PREF.set('sprites', b.dataset.sprites); applyLook(); spSync(); });
+  $$('#settings-body [data-boxspr]').forEach(b => b.onclick = () => { PREF.set('boxSprites', b.dataset.boxspr); applyLook(); spSync(); });
   $('#set-name').oninput = e => { PREF.set('name', e.target.value); };
   $$('#settings-body [data-pref]').forEach(i => i.onchange = () => { PREF.set(i.dataset.pref, i.checked ? '1' : '0'); applyLook(); });
   $$('#settings-body [data-screen]').forEach(b => b.onclick = () => show(b.dataset.screen));
@@ -634,7 +632,10 @@ function tdStart(slotEl, x, y) {
   g.innerHTML = td.ids.length > 1 ? `<b>${td.ids.length}</b>` : '';
   let gImg = null;
   if (img) { gImg = img.cloneNode(); gImg.removeAttribute('loading'); gImg.removeAttribute('draggable'); g.prepend(gImg); }
-  if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite (old pixel sprites only)
+  if (img && gImg && (img.classList.contains('pxa') || img.classList.contains('pxs'))) { // keep the drag ghost the same crisp size as the slot sprite
+    for (const k of ['--ps', '--cw', '--ch']) if (img.style.getPropertyValue(k)) gImg.style.setProperty(k, img.style.getPropertyValue(k));
+    if (img.classList.contains('pxfit')) gImg.classList.add('pxfit');
+  } else if (img && gImg && img.classList.contains('sprfit')) { // #4: keep the drag ghost the same size as the slot sprite (old pixel sprites only)
     for (const k of ['--spr-w', '--spr-h', '--spr-x', '--spr-y']) gImg.style.setProperty(k, img.style.getPropertyValue(k));
   }
   document.body.appendChild(g);
@@ -1322,16 +1323,21 @@ function ppText(p, i) { // "25/30", or '' when unknown
   const b = (MOVEPP[p.context] && MOVEPP[p.context][m]) || MOVEPP.base[m]; if (!b) return '';
   return `${r.cur[i]}/${b + Math.floor(b / 5) * r.ups[i]}`;
 }
-/* ---- Sprites (Round 6) ----
-   Boxes, All view, Transfer, Pokémon List, drag ghost and the recent-box preview show still 3D HOME renders (server-only cache of PokeAPI's
-   Pokémon HOME renders, html/sprites-home/), smooth, never pixelated. The big views (pop-up card, side card, home featured Pokémon) show the
-   animated Showdown model (html/sprites-ani/) at about native size, or the HOME render if that GIF is missing, a pixel one, or too small to look
-   good. Calm mode / reduced motion: HOME render everywhere. Anything without a render falls back to the old static sprite. */
-let ANI = null, HOMER = null;
+/* ---- Sprites (Round 7) ----
+   One pixel style: Pokémon Showdown's animated pixel GIFs (server-only cache html/sprites-ani/). The big views (pop-up card, side card, home
+   featured Pokémon) animate. The grids (Box, All view, Transfer, List, drag ghost, recent-box preview) show the same sprite frozen: its first
+   frame as a PNG (html/sprites-ani-still/, server only). Settings > Box sprites can switch the grids to the still 3D HOME renders instead
+   (html/sprites-home/). Calm mode / reduced motion: the frozen first frame everywhere. Fallback: animated GIF / first frame, then the old sprite.
+   Everything is drawn crisp (image-rendering: pixelated) at a whole-number scale (1x/2x/3x…) chosen so the visible Pokémon is close to one
+   target size; a sprite whose own canvas is bigger than its frame stays at 1x and is shrunk to fit (object-fit: contain). */
+let ANI = null, HOMER = null, STILL = null; // STILL.b[key] = [canvas w, canvas h, visible x, y, w, h] of the first frame
 fetch(DIR + 'sprites-ani/manifest.json').then(r => r.ok ? r.json() : null).then(j => { ANI = j; if (ANI) syncAni(); }).catch(() => {});
+fetch(DIR + 'sprites-ani-still/manifest.json').then(r => r.ok ? r.json() : null).then(j => { if (j && j.b) { STILL = j; syncAni(); } }).catch(() => {});
 fetch(DIR + 'sprites-home/manifest.json').then(r => r.ok ? r.json() : null).then(j => {
   if (j && j.m) { HOMER = { m: j.m, s: new Set(j.s), f: new Set(j.f), sf: new Set(j.sf) }; syncAni(); }
 }).catch(() => {});
+try { localStorage.removeItem('pokebank.sprites'); } catch {} // round 6 "Sprite style" choice is gone: Box sprites starts at Pixel
+const boxSprites3d = () => PREF.get('boxSprites', 'pixel') === '3d';
 const motionOk = () => !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.documentElement.classList.contains('calm');
 const spKey = p => p.species + (p.form ? 'f' + p.form : '');
 function homeUrlK(k, sh, fem) { // the still HOME render for species/form key, or ''
@@ -1342,20 +1348,20 @@ function homeUrlK(k, sh, fem) { // the still HOME render for species/form key, o
   if (fem && (sh ? HOMER.sf : HOMER.f).has(st)) d += 'female/';
   return `${DIR}sprites-home/${d}${st}.png`;
 }
-function aniUrlK(k, sh) { // the animated model for this species/form/shiny, or ''
-  if (!ANI) return '';
-  const key = k + (sh ? 's' : '');
-  return ANI[key] && ANI[key] !== 'p' ? `${DIR}sprites-ani/${key}.gif` : '';
-}
-/* what an <img> should show right now. role 'hero' = big view (animated model when motion is allowed), 'still' = grids and lists. */
-function pickSrc(role, k, sh, fem, spr, noAni, noHr) {
-  if (document.documentElement.classList.contains('pixel')) return { src: spr, kind: '' }; // Settings > Sprite style: Pixel = the old static pixel sprites
-  if (role === 'hero' && !noAni && motionOk()) { const a = aniUrlK(k, sh); if (a) return { src: a, kind: 'ani' }; }
-  if (!noHr) { const h = homeUrlK(k, sh, fem); if (h) return { src: h, kind: 'hr' }; }
+const aniKey = (k, sh) => k + (sh ? 's' : '');
+function aniUrlK(k, sh) { const key = aniKey(k, sh); return ANI && ANI[key] ? `${DIR}sprites-ani/${key}.gif` : ''; }
+function stillUrlK(k, sh) { const key = aniKey(k, sh); return STILL && STILL.b[key] ? `${DIR}sprites-ani-still/${key}.png` : ''; }
+/* what an <img> should show right now. role 'hero' = big view, 'still' = grids and lists. kind: 'pxa' animated pixel GIF, 'pxs' frozen first frame, 'hr' HOME render, '' old sprite */
+function pickSrc(role, k, sh, fem, spr, f) {
+  f = f || {};
+  const hero = role === 'hero';
+  if (!hero && boxSprites3d() && !f.nohr) { const h = homeUrlK(k, sh, fem); if (h) return { src: h, kind: 'hr' }; }
+  if (hero && motionOk() && !f.noani) { const a = aniUrlK(k, sh); if (a) return { src: a, kind: 'pxa' }; }
+  if (!f.nostill) { const s = stillUrlK(k, sh); if (s) return { src: s, kind: 'pxs' }; }
   return { src: spr, kind: '' };
 }
-/* One image tag for a Pokémon anywhere. data-spr = old static sprite (last-resort fallback); data-k/sh/fem let syncAni() re-pick the image
-   in place once the manifests have loaded or Calm mode changes, so nothing has to be redrawn. */
+/* One image tag for a Pokémon anywhere. data-spr = old static sprite (last-resort fallback); data-k/sh/fem/role let syncAni() re-pick the image
+   in place once the manifests have loaded, Calm mode changes or Box sprites is switched, so nothing has to be redrawn. */
 function spriteImgTag(p, attrs = '', role = 'still') {
   const spr = sprite(p);
   if (!p || !p.species || p.isEgg || p.hack) return `<img src="${spr}" data-spr="${spr}" alt=""${attrs}>`;
@@ -1363,29 +1369,42 @@ function spriteImgTag(p, attrs = '', role = 'still') {
   return `<img${pk.kind ? ` class="${pk.kind}"` : ''} src="${pk.src}" data-spr="${spr}" data-k="${k}" data-sh="${sh}" data-fem="${fem}" data-role="${role}" alt=""${attrs}>`;
 }
 function syncImg(i) {
-  const d = i.dataset, pk = pickSrc(d.role || 'still', d.k, +d.sh, +d.fem, d.spr, !!d.noani, !!d.nohr);
-  if (i.getAttribute('src') === pk.src) return;
-  i.classList.remove('ani', 'hr', 'sprfit');
+  const d = i.dataset, pk = pickSrc(d.role || 'still', d.k, +d.sh, +d.fem, d.spr, { noani: !!d.noani, nostill: !!d.nostill, nohr: !!d.nohr });
+  if (i.getAttribute('src') === pk.src && (pk.kind === '' || i.classList.contains(pk.kind))) { if (pk.kind.startsWith('px')) pxFit(i); return; }
+  i.classList.remove('ani', 'hr', 'pxa', 'pxs', 'sprfit', 'pxfit');
   if (pk.kind) i.classList.add(pk.kind);
   i.setAttribute('src', pk.src);
-  if (pk.kind === 'ani') { if (i.complete) aniSize(i); } else if (!pk.kind) fitSpriteImg(i);
+  if (pk.kind.startsWith('px')) { if (i.complete) pxFit(i); } else if (!pk.kind) fitSpriteImg(i);
 }
 function syncAni() { document.querySelectorAll('img[data-k]').forEach(syncImg); }
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', syncAni);
-/* tell CSS the GIF's own pixel size so it is shown at about native size (never stretched), and swap it for the HOME render when it is too small
-   for its frame to look good */
-function aniSize(i) {
-  if (!i.naturalWidth) return;
-  i.style.setProperty('--nw', i.naturalWidth); i.style.setProperty('--nh', i.naturalHeight);
-  const f = i.parentElement ? Math.min(i.parentElement.clientWidth, i.parentElement.clientHeight) : 0;
-  if (f && Math.max(i.naturalWidth, i.naturalHeight) * 1.4 < f * 0.45 && i.dataset.k && homeUrlK(i.dataset.k, +i.dataset.sh, +i.dataset.fem)) { i.dataset.noani = '1'; syncImg(i); }
+/* crisp whole-number scale: pick the step whose visible-Pokémon size is closest to the target for this kind of frame */
+const PX_STEPS = [1, 2, 3, 4, 5, 6];
+function pxFit(i) {
+  if (!i.naturalWidth || !i.dataset.k) return;
+  const b = STILL && STILL.b[aniKey(i.dataset.k, +i.dataset.sh)];
+  const cw = b ? b[0] : i.naturalWidth, ch = b ? b[1] : i.naturalHeight, vw = b ? b[4] : cw, vh = b ? b[5] : ch;
+  const par = i.parentElement; if (!par) return;
+  const fw = par.clientWidth, fh = par.clientHeight; if (!fw || !fh) return;
+  const frame = Math.min(fw, fh), big = (i.dataset.role || 'still') === 'hero';
+  const T = frame * (big ? 0.78 : 0.86); // target longer side of the visible Pokémon
+  const fit = PX_STEPS.filter(s => s * cw <= fw + 0.5 && s * ch <= fh + 0.5);
+  i.style.setProperty('--cw', cw); i.style.setProperty('--ch', ch);
+  if (fit.length) {
+    const s = fit.reduce((a, c) => Math.abs(c * Math.max(vw, vh) - T) < Math.abs(a * Math.max(vw, vh) - T) ? c : a, fit[0]);
+    i.style.setProperty('--ps', s); i.classList.remove('pxfit');
+  } else { // bigger than its frame even at 1x: keep 1x as the layout size and let object-fit contain shrink it
+    i.style.setProperty('--ps', 1); i.classList.add('pxfit');
+  }
 }
-document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && i.classList.contains('ani')) aniSize(i); }, true);
+document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && (i.classList.contains('pxa') || i.classList.contains('pxs'))) pxFit(i); }, true);
+let pxRz = 0;
+addEventListener('resize', () => { clearTimeout(pxRz); pxRz = setTimeout(() => document.querySelectorAll('img.pxa, img.pxs').forEach(pxFit), 120); });
 const heroImg = p => spriteImgTag(p, '', 'hero');
 document.addEventListener('error', e => {
   const i = e.target; if (!i || i.tagName !== 'IMG' || !i.dataset.spr || i.getAttribute('src') === i.dataset.spr) return;
-  if (i.classList.contains('ani')) i.dataset.noani = '1'; else if (i.classList.contains('hr')) i.dataset.nohr = '1';
-  if (i.dataset.k) syncImg(i); else { i.classList.remove('ani', 'hr'); i.src = i.dataset.spr; fitSpriteImg(i); }
+  if (i.classList.contains('pxa')) i.dataset.noani = '1'; else if (i.classList.contains('pxs')) i.dataset.nostill = '1'; else if (i.classList.contains('hr')) i.dataset.nohr = '1';
+  if (i.dataset.k) syncImg(i); else { i.src = i.dataset.spr; fitSpriteImg(i); }
 }, true);
 function sumRefreshMoves() { const el = $('#sum-moves'); if (el && sumCur) el.innerHTML = sumMovesHtml(sumCur); $$('.pkc-mvs[data-pid]').forEach(h => { const q = pkms.find(x => x.id === h.dataset.pid); if (q) h.innerHTML = pkMovesHtml(q); }); }
 let sumCur = null;
@@ -2428,7 +2447,7 @@ function spriteFitVars(b) {
   return { '--spr-w': pct(k), '--spr-h': pct(k), '--spr-x': pct(0.5 - cx * k), '--spr-y': pct(0.5 - cy * k) };
 }
 function fitSpriteImg(img) {
-  if (img.classList.contains('ani') || img.classList.contains('hr')) return;
+  if (img.classList.contains('ani') || img.classList.contains('hr') || img.classList.contains('pxa') || img.classList.contains('pxs')) return;
   const url = img.currentSrc || img.src;
   if (!url) return;
   img.dataset.sprUrl = url;
