@@ -173,7 +173,7 @@ function renderSettings() {
     <section class="set-card"><h4>Look</h4>
       <div class="set-row"><span><b>Box sprites</b><small>Pixel: the animated pixel sprite, frozen on its first frame. 3D: the still 3D HOME renders. Only the boxes and lists; the pop-up, side card and featured Pokémon always use the animated pixel sprite.</small></span><span class="set-seg" role="group" aria-label="Box sprites"><button type="button" data-boxspr="pixel">Pixel</button><button type="button" data-boxspr="3d">3D</button></span></div>
       ${tog('cubes', true, 'Floating cubes', 'The slow mint cubes behind the home screen.')}
-      ${tog('calm', false, 'Calm mode', 'Turns off cubes and the shiny sparkle, and shows still sprites instead of the animated models. PokéBank also does this by itself if your device asks for reduced motion.')}
+      ${tog('calm', false, 'Calm mode', 'Turns off cubes and the shiny sparkle, and freezes the animated pixel sprites on their first frame. PokéBank also does this by itself if your device asks for reduced motion.')}
       ${tog('tips', true, 'Tips on the home screen', 'One short tip at a time. Tap ✕ on a tip to hide it until your next visit.')}
       <p class="set-note">Each box has its own wallpaper. Tap the box name (or hold it / right-click) and choose Box options.</p>
     </section>
