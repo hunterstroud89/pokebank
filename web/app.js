@@ -1401,11 +1401,8 @@ function pxFit(i) {
   let s = Math.min(T / M, (fw * 0.98) / mW, (fh * 0.98) / mH);
   const whole = Math.round(s);
   if (whole >= 1 && Math.abs(whole - s) <= 0.2 && whole * mW <= fw && whole * mH <= fh) s = whole; // prefer a crisp whole-number scale when it is close
-  if (s >= 1) {
-    i.style.setProperty('--ps', +s.toFixed(3)); i.classList.remove('pxfit');
-  } else { // even 1x is too big for the frame: keep 1x and let object-fit contain shrink it
-    i.style.setProperty('--ps', 1); i.classList.add('pxfit');
-  }
+  // always size explicitly (also below 1x): the canvas may stick out of the frame, which the slot clips, while the visible Pokémon stays inside
+  i.style.setProperty('--ps', +Math.max(s, 0.1).toFixed(3)); i.classList.remove('pxfit');
 }
 document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && (i.classList.contains('pxa') || i.classList.contains('pxs'))) pxFit(i); }, true);
 let pxRz = 0;
