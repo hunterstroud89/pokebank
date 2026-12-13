@@ -346,32 +346,81 @@ static const unsigned char info_a[32*32] = {
 };
 
 
-static void stamp(uint8_t *rgba, int size, const unsigned char *src, int r, int g, int b) {
-    memset(rgba, 0, (size_t)size * (size_t)size * 4);
-    for (int y = 0; y < size; y++) {
-        int sy = y * 32 / size;
-        for (int x = 0; x < size; x++) {
-            int sx = x * 32 / size;
-            int a = src[sy * 32 + sx];
+/* Crop the 32px mask to its ink, then box-filter into the destination. */
+static void stamp(uint8_t *rgba, int dw, int dh, const unsigned char *src, int r, int g, int b) {
+    int x0 = 32, y0 = 32, x1 = -1, y1 = -1;
+    int sw, sh;
+    memset(rgba, 0, (size_t)dw * (size_t)dh * 4);
+    if (dw < 1 || dh < 1) return;
+    for (int y = 0; y < 32; y++) {
+        for (int x = 0; x < 32; x++) {
+            if (!src[y * 32 + x]) continue;
+            if (x < x0) x0 = x;
+            if (y < y0) y0 = y;
+            if (x > x1) x1 = x;
+            if (y > y1) y1 = y;
+        }
+    }
+    if (x1 < x0 || y1 < y0) return;
+    sw = x1 - x0 + 1;
+    sh = y1 - y0 + 1;
+    for (int y = 0; y < dh; y++) {
+        int sy0 = y * sh;
+        int sy1 = sy0 + sh;
+        int iy0 = sy0 / dh;
+        int iy1 = (sy1 + dh - 1) / dh;
+        if (iy1 > sh) iy1 = sh;
+        for (int x = 0; x < dw; x++) {
+            int sx0 = x * sw;
+            int sx1 = sx0 + sw;
+            int ix0 = sx0 / dw;
+            int ix1 = (sx1 + dw - 1) / dw;
+            int acc = 0;
+            int cover = 0;
             uint8_t *p;
-            if (a <= 0) continue;
-            p = rgba + (y * size + x) * 4;
+            if (ix1 > sw) ix1 = sw;
+            for (int iy = iy0; iy < iy1; iy++) {
+                int top = iy * dh;
+                int bot = top + dh;
+                int y_lo = sy0 > top ? sy0 : top;
+                int y_hi = sy1 < bot ? sy1 : bot;
+                int wy = y_hi - y_lo;
+                if (wy <= 0) continue;
+                for (int ix = ix0; ix < ix1; ix++) {
+                    int left = ix * dw;
+                    int right = left + dw;
+                    int x_lo = sx0 > left ? sx0 : left;
+                    int x_hi = sx1 < right ? sx1 : right;
+                    int wx = x_hi - x_lo;
+                    if (wx <= 0) continue;
+                    acc += src[(y0 + iy) * 32 + (x0 + ix)] * wx * wy;
+                    cover += wx * wy;
+                }
+            }
+            if (cover <= 0 || acc <= 0) continue;
+            acc /= cover;
+            if (acc > 255) acc = 255;
+            p = rgba + (y * dw + x) * 4;
             p[0] = (uint8_t)r;
             p[1] = (uint8_t)g;
             p[2] = (uint8_t)b;
-            p[3] = (uint8_t)a;
+            p[3] = (uint8_t)acc;
         }
     }
 }
 
-void icon_mark(uint8_t *rgba, int size, int kind, int r, int g, int b) {
+void icon_mark_wh(uint8_t *rgba, int dw, int dh, int kind, int r, int g, int b) {
     const unsigned char *src = gear_a;
-    if (size < 1) return;
+    if (dw < 1 || dh < 1) return;
     if (kind == 1) src = folder_a;
     else if (kind == 2) src = info_a;
     else if (kind == 3) src = star_a;
     else if (kind == 4) src = star_out_a;
-    stamp(rgba, size, src, r, g, b);
+    stamp(rgba, dw, dh, src, r, g, b);
+}
+
+void icon_mark(uint8_t *rgba, int size, int kind, int r, int g, int b) {
+    icon_mark_wh(rgba, size, size, kind, r, g, b);
 }
 
 void icon_gear(uint8_t *rgba, int size) { icon_mark(rgba, size, 0, 0x0F, 0x9A, 0x8D); }

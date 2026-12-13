@@ -21,7 +21,7 @@ typedef struct UpdateOffer {
 
 /* Negative when a is older, 0 when equal, positive when a is newer. */
 int update_cmp(int a_maj, int a_min, int a_pat, int b_maj, int b_min, int b_pat);
-/* "0.2.2" or "0.10.0". A missing patch is 0. Returns 1 on a real version. */
+/* "0.2.3" or "0.10.0". A missing patch is 0. Returns 1 on a real version. */
 int update_parse_version(const char *text, int *maj, int *min, int *pat);
 /* "3ds-v0.2.3" and the same with a trailing suffix. Returns 1 on a match. */
 int update_parse_tag(const char *tag, int *maj, int *min, int *pat);

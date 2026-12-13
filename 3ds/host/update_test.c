@@ -5,6 +5,7 @@
  * Host checks for the release parser. No network.
  */
 #include "update.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -44,6 +45,8 @@ int main(void) {
     int pat = 0;
     int rc;
 
+    expect(strcmp(APP_VERSION, "0.2.3") == 0, "compiled version is 0.2.3");
+    expect(update_parse_version(APP_VERSION, &maj, &min, &pat) && maj == 0 && min == 2 && pat == 3, "compiled version parses");
     expect(update_cmp(0, 2, 2, 0, 2, 3) < 0, "0.2.2 is older than 0.2.3");
     expect(update_cmp(0, 2, 2, 0, 2, 2) == 0, "0.2.2 equals itself");
     expect(update_cmp(0, 10, 0, 0, 9, 9) > 0, "0.10.0 is newer than 0.9.9");
