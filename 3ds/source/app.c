@@ -82,9 +82,6 @@
 #define STAR_Y 53
 #define STAR_W 18
 #define STAR_H 17
-#define GEAR_X 281
-#define GEAR_Y 6
-#define GEAR_S 26
 #define TAB_H 31
 #define TAB_W 126
 #define SET_ROWS 5
@@ -134,7 +131,6 @@ static const struct { int id; const char *name; } GAMES[] = {
 };
 
 static const char *STAT_LBL[6] = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
-static uint8_t gear_px[14 * 14 * 4];
 static uint8_t gear_menu[16 * 16 * 4];
 static uint8_t star_on[18 * 17 * 4];
 static uint8_t star_off[18 * 17 * 4];
@@ -146,7 +142,6 @@ static int icons_ready;
 
 static void ensure_icons(void) {
     if (icons_ready) return;
-    icon_gear(gear_px, 14);
     icon_gear(gear_menu, 16);
     icon_mark_wh(star_on, 18, 17, 3, 224, 160, 32);
     icon_mark_wh(star_off, 18, 17, 4, 0x0F, 0x9A, 0x8D);
@@ -789,12 +784,12 @@ void app_handle_input(const Input *in) {
         open_menu();
         return;
     }
-    if ((in->down & BTN_SELECT) || hit(in, GEAR_X, GEAR_Y, GEAR_S, GEAR_S)) {
+    if (in->down & BTN_SELECT) {
         open_settings();
         sound_play(SND_SELECT);
         return;
     }
-    if ((in->down & BTN_X) || hit(in, 0, TAB_Y, TAB_W, TAB_H)) {
+    if ((in->down & BTN_X) || hit(in, 0, TAB_Y, TAB_W, TAB_H) || hit(in, 136, TAB_Y, 48, TAB_H)) {
         g.page ^= 1;
         sound_play(SND_SELECT);
         return;
@@ -814,12 +809,12 @@ void app_handle_input(const Input *in) {
             return;
         }
     } else {
-        if (hit(in, 8, NAV_Y, 71, NAV_H)) shift_view(-1);
-        if (hit(in, 83, NAV_Y, 112, NAV_H)) {
+        if (hit(in, 8, NAV_Y, 86, NAV_H)) shift_view(-1);
+        if (hit(in, 102, NAV_Y, 116, NAV_H)) {
             open_menu();
             return;
         }
-        if (hit(in, 199, NAV_Y, 71, NAV_H)) shift_view(1);
+        if (hit(in, 226, NAV_Y, 86, NAV_H)) shift_view(1);
         if (hit(in, STAR_X, STAR_Y, STAR_W, STAR_H)) request_fav();
         if (in->down & BTN_B) sound_play(SND_BACK);
     }
@@ -1271,12 +1266,9 @@ static void tab_key(int x, const char *key, const char *label, int right, int pr
     draw_text(sx + bw + gap, py + (body_h - font_line_px(BOLD_LG)) / 2 + 2, BOLD_LG, WHITE, label);
 }
 
-static void gear_at(void) {
-    ensure_icons();
-    draw_circle(294, 19, 13, RING);
-    draw_circle(294, 19, 12, WHITE);
-    draw_rgba(287, 12, 14, 14, gear_px, 14, 14);
-    if (g.update_state == UPD_AVAILABLE) draw_circle(GEAR_X + GEAR_S - 4, GEAR_Y + 4, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
+static void page_dots(void) {
+    draw_circle(154, 224, 3, g.page == 0 ? ACCENT : DOT_OFF);
+    draw_circle(166, 224, 3, g.page == 1 ? ACCENT : DOT_OFF);
 }
 
 static void blit_fit(const Sprite *sp, int box_w, int box_h, int cx, int cy) {
@@ -1513,17 +1505,17 @@ static void draw_summary(const Pkm *p) {
 }
 
 static void draw_hints(void) {
-    gear_at();
     if (g.holding) {
         hint_button(8, NAV_Y, 130, NAV_H, 18, "A", "Drop", g.buttons & BTN_A);
         hint_button(144, NAV_Y, 130, NAV_H, 18, "B", "Cancel", g.buttons & BTN_B);
     } else {
-        hint_button(8, NAV_Y, 71, NAV_H, 18, "L", "Prev", g.buttons & BTN_L);
-        hint_button(83, NAV_Y, 112, NAV_H, 18, "START", "Menu", g.buttons & BTN_START);
-        hint_button(199, NAV_Y, 71, NAV_H, 18, "R", "Next", g.buttons & BTN_R);
+        hint_button(8, NAV_Y, 86, NAV_H, 18, "L", "Prev", g.buttons & BTN_L);
+        hint_button(102, NAV_Y, 116, NAV_H, 18, "START", "Menu", g.buttons & BTN_START);
+        hint_button(226, NAV_Y, 86, NAV_H, 18, "R", "Next", g.buttons & BTN_R);
     }
     tab_key(0, "X", g.page == 0 ? "Stats" : "Summary", 0, g.buttons & BTN_X);
     tab_key(320 - TAB_W, "Y", "Move", 1, g.buttons & BTN_Y);
+    page_dots();
 }
 
 static void draw_view_bottom(void) {
