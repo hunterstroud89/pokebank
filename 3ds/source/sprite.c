@@ -58,3 +58,18 @@ int sprite_from_png(Sprite *s, const uint8_t *data, int len) {
     s->ready = 1;
     return 1;
 }
+
+int sprite_clone(Sprite *dst, const Sprite *src) {
+    int n;
+    if (!dst) return 0;
+    sprite_clear(dst);
+    if (!src || !src->ready || !src->rgba || src->w <= 0 || src->h <= 0) return 0;
+    n = src->w * src->h * 4;
+    dst->rgba = (uint8_t *)malloc((size_t)n);
+    if (!dst->rgba) return 0;
+    memcpy(dst->rgba, src->rgba, (size_t)n);
+    dst->w = src->w;
+    dst->h = src->h;
+    dst->ready = 1;
+    return 1;
+}

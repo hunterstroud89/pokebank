@@ -16,6 +16,8 @@ typedef struct HttpResponse {
 } HttpResponse;
 
 void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out);
+/* method is GET, PUT, or POST. body is optional JSON. 2xx is success for writes. */
+void http_call(const char *method, const char *url, const char *body, int timeout_ms, int max_body, HttpResponse *out);
 void http_free(HttpResponse *r);
 
 #endif

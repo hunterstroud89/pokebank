@@ -18,5 +18,6 @@ typedef struct Sprite {
 
 void sprite_clear(Sprite *s);
 int sprite_from_png(Sprite *s, const uint8_t *data, int len);
+int sprite_clone(Sprite *dst, const Sprite *src);
 
 #endif

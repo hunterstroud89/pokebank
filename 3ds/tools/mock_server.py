@@ -135,13 +135,59 @@ def names():
     }
 
 
+STATE = {"pokemon": pokemon(), "favorites": []}
 ROUTES = {
     "/api/vault/storage/main/bank": banks,
     "/api/vault/storage/box": boxes,
-    "/api/vault/storage/main/pkm-version": pokemon,
+    "/api/vault/storage/main/pkm-version": lambda: STATE["pokemon"],
     "/api/maker/names": names,
+    "/api/maker/favorites": lambda: {"ids": list(STATE["favorites"])},
 }
 SPRITE = re.compile(r"^/img/pokemon/(shiny/)?(\d+)\.png$")
+
+
+def _same(a, b):
+    return str(a) == str(b)
+
+
+def apply_move(body):
+    ids = [str(x) for x in body.get("pkmIds") or []]
+    box = body.get("targetBoxId")
+    slots = body.get("targetBoxSlots") or []
+    if not ids or box is None or len(slots) < len(ids):
+        return False
+    mons = STATE["pokemon"]
+    moving = []
+    for pid in ids:
+        mon = next((m for m in mons if _same(m.get("id"), pid)), None)
+        if mon is None:
+            return False
+        moving.append(mon)
+    if len(moving) == 1:
+        slot = int(slots[0])
+        occ = next((m for m in mons if m is not moving[0] and _same(m.get("boxId"), box) and int(m.get("boxSlot", -1)) == slot), None)
+        if occ is not None:
+            saved = (moving[0]["boxId"], moving[0]["boxSlot"])
+            moving[0]["boxId"] = int(box) if str(box).isdigit() else box
+            moving[0]["boxSlot"] = slot
+            occ["boxId"], occ["boxSlot"] = saved
+            return True
+    for mon, slot in zip(moving, slots):
+        mon["boxId"] = int(box) if str(box).isdigit() else box
+        mon["boxSlot"] = int(slot)
+    return True
+
+
+def apply_favorite(body):
+    pid = str(body.get("id") or "")
+    if not pid:
+        return False
+    favs = STATE["favorites"]
+    if pid in favs:
+        favs.remove(pid)
+    if body.get("on") is True:
+        favs.append(pid)
+    return True
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -149,6 +195,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         return
+
+    def _json_body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n) if n > 0 else b""
+        if not raw:
+            return {}
+        return json.loads(raw.decode("utf-8"))
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]
@@ -164,6 +217,31 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, "application/json", body)
             return
         self._send(200, mime, body)
+
+    def do_PUT(self):
+        path = self.path.split("?", 1)[0]
+        try:
+            payload = self._json_body()
+        except json.JSONDecodeError:
+            self._send(400, "application/json", b'{"error":"bad json"}')
+            return
+        if path == "/api/vault/storage/move/pkm" and apply_move(payload):
+            self._send(200, "application/json", b'{"ok":true}')
+            return
+        if path == "/api/maker/favorites" and apply_favorite(payload):
+            self._send(200, "application/json", b'{"ok":true}')
+            return
+        self._send(400, "application/json", b'{"error":"rejected"}')
+
+    def do_POST(self):
+        path = self.path.split("?", 1)[0]
+        n = int(self.headers.get("Content-Length") or 0)
+        if n:
+            self.rfile.read(n)
+        if path == "/api/vault/storage/action/save":
+            self._send(200, "application/json", b'{"ok":true}')
+            return
+        self._send(404, "application/json", b'{"error":"not found"}')
 
     def _send(self, status, mime, body):
         self.send_response(status)

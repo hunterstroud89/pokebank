@@ -37,17 +37,65 @@ void draw_forget_sprites(void) {}
 
 void draw_screen(int screen) { cur = screen ? 1 : 0; }
 
-void draw_clear(uint32_t color) {
+static void blend(uint8_t *px, uint32_t color);
+
+static void put_px(uint8_t *base, int sw, int sh, int x, int y, uint32_t color) {
+    if (x < 0 || y < 0 || x >= sw || y >= sh) return;
+    blend(base + (y * sw + x) * 4, color);
+}
+
+static void paint_gradient(uint32_t top, uint32_t bottom) {
     int w, h;
-    uint8_t *p = fb(&w, &h);
-    uint8_t r = (uint8_t)(color & 255);
-    uint8_t g = (uint8_t)((color >> 8) & 255);
-    uint8_t b = (uint8_t)((color >> 16) & 255);
-    for (int i = 0; i < w * h; i++) {
-        p[i * 4] = r;
-        p[i * 4 + 1] = g;
-        p[i * 4 + 2] = b;
-        p[i * 4 + 3] = 255;
+    uint8_t *base = fb(&w, &h);
+    int tr = (int)(top & 255), tg = (int)((top >> 8) & 255), tb = (int)((top >> 16) & 255);
+    int br = (int)(bottom & 255), bg = (int)((bottom >> 8) & 255), bb = (int)((bottom >> 16) & 255);
+    for (int y = 0; y < h; y++) {
+        int r = tr + (br - tr) * y / (h > 1 ? h - 1 : 1);
+        int g = tg + (bg - tg) * y / (h > 1 ? h - 1 : 1);
+        int b = tb + (bb - tb) * y / (h > 1 ? h - 1 : 1);
+        uint32_t c = PK_RGBA(r, g, b, 255);
+        for (int x = 0; x < w; x++) put_px(base, w, h, x, y, c);
+    }
+}
+
+void draw_clear(uint32_t color) { paint_gradient(color, color); }
+
+void draw_vgradient(uint32_t top, uint32_t bottom) { paint_gradient(top, bottom); }
+
+static int in_round(int lx, int ly, int w, int h, int r) {
+    int cx, cy, dx, dy;
+    if (lx < 0 || ly < 0 || lx >= w || ly >= h) return 0;
+    if (r <= 0) return 1;
+    if (lx >= r && lx < w - r) return 1;
+    if (ly >= r && ly < h - r) return 1;
+    cx = lx < r ? r : (w - 1 - r);
+    cy = ly < r ? r : (h - 1 - r);
+    dx = lx - cx;
+    dy = ly - cy;
+    return dx * dx + dy * dy <= r * r;
+}
+
+void draw_round(int x, int y, int w, int h, int radius, uint32_t color) {
+    int sw, sh;
+    uint8_t *base = fb(&sw, &sh);
+    if (w <= 0 || h <= 0) return;
+    if (radius > w / 2) radius = w / 2;
+    if (radius > h / 2) radius = h / 2;
+    for (int yy = 0; yy < h; yy++) {
+        for (int xx = 0; xx < w; xx++) {
+            if (in_round(xx, yy, w, h, radius)) put_px(base, sw, sh, x + xx, y + yy, color);
+        }
+    }
+}
+
+void draw_circle(int cx, int cy, int radius, uint32_t color) {
+    int sw, sh;
+    uint8_t *base = fb(&sw, &sh);
+    if (radius <= 0) return;
+    for (int yy = -radius; yy <= radius; yy++) {
+        for (int xx = -radius; xx <= radius; xx++) {
+            if (xx * xx + yy * yy <= radius * radius) put_px(base, sw, sh, cx + xx, cy + yy, color);
+        }
     }
 }
 

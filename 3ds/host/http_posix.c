@@ -126,6 +126,10 @@ void http_free(HttpResponse *r) {
 }
 
 void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out) {
+    http_call("GET", url, NULL, timeout_ms, max_body, out);
+}
+
+void http_call(const char *method, const char *url, const char *payload, int timeout_ms, int max_body, HttpResponse *out) {
     char host[128], path[192], req[512], hosthdr[160];
     char hdr[8192];
     int port = 80;
@@ -196,10 +200,24 @@ void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out) 
     tune(fd, 500);
     if (port == 80) snprintf(hosthdr, sizeof hosthdr, "%s", host);
     else snprintf(hosthdr, sizeof hosthdr, "%s:%d", host, port);
+    if (!method || !method[0]) method = "GET";
     snprintf(req, sizeof req,
-             "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: PokeBank3DS/0.1\r\nConnection: close\r\nAccept: */*\r\n\r\n",
-             path, hosthdr);
-    if (!send_all(fd, req, (int)strlen(req), &start, timeout_ms)) {
+             "%s %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: PokeBank3DS/0.2\r\nConnection: close\r\nAccept: */*\r\n",
+             method, path, hosthdr);
+    if (payload && payload[0]) {
+        char extra[80];
+        snprintf(extra, sizeof extra, "Content-Type: application/json\r\nContent-Length: %d\r\n\r\n", (int)strlen(payload));
+        if ((int)strlen(req) + (int)strlen(extra) >= (int)sizeof req) {
+            close(fd);
+            fail(out, 1, "Could not reach the server.");
+            return;
+        }
+        memcpy(req + strlen(req), extra, strlen(extra) + 1);
+    } else {
+        memcpy(req + strlen(req), "\r\n", 3);
+    }
+    if (!send_all(fd, req, (int)strlen(req), &start, timeout_ms) ||
+        (payload && payload[0] && !send_all(fd, payload, (int)strlen(payload), &start, timeout_ms))) {
         close(fd);
         fail(out, 1, "Could not reach the server.");
         return;
@@ -244,10 +262,25 @@ void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out) 
         out->status = atoi(sp + 1);
         if (header_value(hdr, header_end, "content-length", cl, (int)sizeof cl)) content_length = atoi(cl);
     }
-    if (out->status != 200) {
-        close(fd);
-        snprintf(out->error, sizeof out->error, "The server returned HTTP %d.", out->status);
-        return;
+    {
+        int writing = strcmp(method, "GET") != 0;
+        int ok = writing ? (out->status >= 200 && out->status < 300) : (out->status == 200);
+        if (!ok) {
+            close(fd);
+            snprintf(out->error, sizeof out->error, "The server returned HTTP %d.", out->status);
+            return;
+        }
+    }
+    if (out->status != 200 && out->status != 0) {
+        /* 204 and other empty successes. */
+        if (content_length <= 0) {
+            close(fd);
+            out->body = NULL;
+            out->length = 0;
+            out->transport = 0;
+            out->error[0] = 0;
+            return;
+        }
     }
     if (content_length > max_body) {
         close(fd);
