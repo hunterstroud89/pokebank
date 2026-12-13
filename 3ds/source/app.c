@@ -18,6 +18,10 @@
 #include "sound.h"
 #include "version.h"
 
+#ifdef __3DS__
+#include "update_net.h"
+#endif
+
 #include <stdio.h>
 #include <string.h>
 
@@ -73,12 +77,25 @@
 #define ICON_PX 32
 #define TAB_H 31
 #define TAB_W 126
+#define SET_ROWS 5
+#define SET_Y0 20
+#define SET_STEP 32
+#define SET_H 28
 #define JSON_MAX (6 * 1024 * 1024)
 #define PNG_MAX (512 * 1024)
 #define JSON_MS 12000
 #define PNG_MS 2500
 
 enum { JOB_NONE = 0, JOB_ALL = 1, JOB_SPRITES = 2, JOB_MOVE = 3, JOB_FAV = 4 };
+enum {
+    UPD_IDLE = 0,
+    UPD_CHECKING,
+    UPD_CURRENT,
+    UPD_AVAILABLE,
+    UPD_FAILED,
+    UPD_DOWNLOADING,
+    UPD_DONE
+};
 
 static const char *NATURES[25] = {
     "Hardy", "Lonely", "Brave", "Adamant", "Naughty",
@@ -161,6 +178,16 @@ static struct {
     int dex_n;
     int dex_ids[160];
     int buttons;
+    int update_state;
+    int update_started;
+    int update_again;
+    int update_install;
+    int update_pct;
+    char update_status[96];
+    char update_version[16];
+    char update_cia[480];
+    char update_dsx[480];
+    char launch_path[256];
 } g;
 
 static void set_msg(const char *s) {
@@ -284,8 +311,114 @@ void app_boot(void) {
 }
 
 void app_shutdown(void) {
+#ifdef __3DS__
+    update_net_shutdown();
+#endif
     sprite_clear(&g.held);
     release_sprites();
+}
+
+void app_set_launch_path(const char *path) {
+    snprintf(g.launch_path, sizeof g.launch_path, "%s", path ? path : "");
+}
+
+int app_update_busy(void) {
+#ifdef __3DS__
+    return g.update_state == UPD_DOWNLOADING || g.update_install || update_net_running();
+#else
+    return 0;
+#endif
+}
+
+#ifdef __3DS__
+static void paint_update(void) {
+    draw_start();
+    app_draw();
+    draw_present();
+}
+
+static void on_update_progress(int pct, void *user) {
+    (void)user;
+    g.update_pct = pct;
+    if (pct >= 0) snprintf(g.update_status, sizeof g.update_status, "Downloading v%s... %d%%", g.update_version, pct);
+    else snprintf(g.update_status, sizeof g.update_status, "Downloading v%s...", g.update_version);
+    paint_update();
+}
+
+static void apply_update_result(const UpdateOffer *offer, int code) {
+    if (code < 0) {
+        g.update_state = UPD_FAILED;
+        snprintf(g.update_status, sizeof g.update_status, "Update check failed");
+        return;
+    }
+    if (code == 0 || !offer || !offer->newer) {
+        g.update_state = UPD_CURRENT;
+        g.update_version[0] = 0;
+        snprintf(g.update_status, sizeof g.update_status, "Up to date (v%s)", APP_VERSION);
+        return;
+    }
+    g.update_state = UPD_AVAILABLE;
+    snprintf(g.update_version, sizeof g.update_version, "%s", offer->version);
+    snprintf(g.update_cia, sizeof g.update_cia, "%s", offer->cia_url);
+    snprintf(g.update_dsx, sizeof g.update_dsx, "%s", offer->dsx_url);
+    snprintf(g.update_status, sizeof g.update_status, "Update available: v%s", offer->version);
+}
+#endif
+
+int app_service(void) {
+#ifdef __3DS__
+    UpdateOffer offer;
+    char err[120];
+    int code = 0;
+    if (g.update_install && g.update_state == UPD_AVAILABLE) {
+        UpdateOffer inst;
+        memset(&inst, 0, sizeof inst);
+        snprintf(inst.version, sizeof inst.version, "%s", g.update_version);
+        snprintf(inst.cia_url, sizeof inst.cia_url, "%s", g.update_cia);
+        snprintf(inst.dsx_url, sizeof inst.dsx_url, "%s", g.update_dsx);
+        g.update_install = 0;
+        g.update_state = UPD_DOWNLOADING;
+        g.update_pct = -1;
+        snprintf(g.update_status, sizeof g.update_status, "Downloading v%s...", g.update_version);
+        paint_update();
+        if (update_net_install(&inst, g.launch_path, on_update_progress, NULL, err, (int)sizeof err) == 0) {
+            g.update_state = UPD_DONE;
+            snprintf(g.update_status, sizeof g.update_status, "Updated to v%s - restart app to apply", g.update_version);
+        } else {
+            g.update_state = UPD_AVAILABLE;
+            snprintf(g.update_status, sizeof g.update_status, "Update failed");
+        }
+        return 1;
+    }
+    if (update_net_running()) return 0;
+    if (update_net_poll(&offer, err, (int)sizeof err, &code)) {
+        apply_update_result(&offer, code);
+        return 1;
+    }
+    if ((g.update_again || !g.update_started) && g.screen != SCR_SETUP && !g.kbd_pending && !g.job) {
+        g.update_again = 0;
+        g.update_started = 1;
+        g.update_state = UPD_CHECKING;
+        snprintf(g.update_status, sizeof g.update_status, "Checking GitHub...");
+        update_net_start();
+        return 1;
+    }
+    return 0;
+#else
+    if (g.update_install) {
+        g.update_install = 0;
+        g.update_state = UPD_FAILED;
+        snprintf(g.update_status, sizeof g.update_status, "Update check failed");
+        return 1;
+    }
+    if (g.update_again) {
+        g.update_again = 0;
+        g.update_state = UPD_FAILED;
+        snprintf(g.update_status, sizeof g.update_status, "Update check failed");
+        return 1;
+    }
+    return 0;
+#endif
 }
 
 int app_quit_requested(void) { return g.quit; }
@@ -500,9 +633,13 @@ static void activate_setting(int row) {
     g.settings_row = row;
     if (row == 0) g.kbd_pending = 1;
     else if (row == 1) g.screen = SCR_TRANSFER;
-    else if (row == 2) g.quit = 1;
+    else if (row == 2) {
+        if (g.update_state == UPD_CHECKING || g.update_state == UPD_DOWNLOADING) return;
+        if (g.update_state == UPD_AVAILABLE) g.update_install = 1;
+        else g.update_again = 1;
+    } else if (row == 3) g.quit = 1;
     else g.screen = g.back_screen;
-    sound_play(row == 3 ? SND_BACK : SND_SELECT);
+    sound_play(row == 4 ? SND_BACK : SND_SELECT);
 }
 
 static void build_dex(void) {
@@ -634,15 +771,15 @@ void app_handle_input(const Input *in) {
     }
     if (g.screen == SCR_SETTINGS) {
         if ((in->down & BTN_UP) && g.settings_row > 0) g.settings_row--;
-        if ((in->down & BTN_DOWN) && g.settings_row < 3) g.settings_row++;
+        if ((in->down & BTN_DOWN) && g.settings_row < SET_ROWS - 1) g.settings_row++;
         if (in->down & BTN_A) activate_setting(g.settings_row);
         if (in->down & (BTN_B | BTN_SELECT)) {
             g.screen = g.back_screen;
             sound_play(SND_BACK);
         }
         if (in->touch) {
-            for (int i = 0; i < 4; i++) {
-                if (hit(in, 8, 24 + i * 40, 304, 34)) activate_setting(i);
+            for (int i = 0; i < SET_ROWS; i++) {
+                if (hit(in, 8, SET_Y0 + i * SET_STEP, 304, SET_H)) activate_setting(i);
             }
         }
         if ((in->down & BTN_Y) && g.host[0]) g.job = JOB_ALL;
@@ -1149,6 +1286,7 @@ static void gear_at(void) {
     draw_round(GEAR_X + 4, GEAR_Y + GEAR_S - 3, GEAR_S - 8, 4, 2, BTN_SHADOW);
     draw_round(GEAR_X, GEAR_Y, GEAR_S, GEAR_S, GEAR_S / 2, WHITE);
     draw_rgba(ix, iy, icon, icon, gear_px, ICON_PX, ICON_PX);
+    if (g.update_state == UPD_AVAILABLE) draw_circle(GEAR_X + GEAR_S - 4, GEAR_Y + 4, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
     draw_text(GEAR_X - font_width_px("SEL", 1) - 6, GEAR_Y + 6, 1, INK_SOFT, "SEL");
 }
 
@@ -1379,6 +1517,7 @@ static void draw_menu(void) {
         draw_rgba(27, y + 11, 16, 16, icon, ICON_PX, ICON_PX);
         draw_text(56, y + 2, BOLD_LG, INK_STRONG, rows[i]);
         draw_text(56, y + 22, 1, INK_SOFT, subs[i]);
+        if (i == 3 && g.update_state == UPD_AVAILABLE) draw_circle(290, y + 19, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
     }
     bw = cap_w("B", 16);
     mw = font_width_px("Close", 1);
@@ -1388,24 +1527,37 @@ static void draw_menu(void) {
 }
 
 static void draw_settings(void) {
-    static const char *rows[4] = {"Change server", "Transfer from game (soon)", "Quit", "Back"};
+    static const char *rows[SET_ROWS] = {"Change server", "Transfer from game (soon)", "Check for updates", "Quit", "Back"};
     draw_text(16, 4, 1, INK_STRONG, "Settings");
     draw_text(120, 4, 1, ACCENT, APP_VERSION_LABEL);
-    for (int i = 0; i < 4; i++) {
-        int y = 24 + i * 40;
+    for (int i = 0; i < SET_ROWS; i++) {
+        char label[40];
+        const char *text = rows[i];
+        int y = SET_Y0 + i * SET_STEP;
         int on = i == g.settings_row;
-        if (on) {
-            draw_round(8, y + 2, 304, 34, 10, SHADOW);
-            fill_shade(8, y, 304, 34, 10, CR_ALL, TAB_TOP, ACCENT, TAB_BOT);
-            gloss_line(8, y, 304, 34, 10, CR_ALL);
-        } else {
-            draw_round(8, y + 2, 304, 34, 10, BTN_SHADOW);
-            fill_shade(8, y, 304, 34, 10, CR_ALL, WHITE, WHITE, PK_RGBA(0xF4, 0xF8, 0xF7, 255));
+        if (i == 2 && (g.update_state == UPD_AVAILABLE || g.update_state == UPD_DOWNLOADING) && g.update_version[0]) {
+            snprintf(label, sizeof label, "Update to v%s", g.update_version);
+            text = label;
         }
-        draw_text(18, y + (34 - font_line_px(BOLD)) / 2, BOLD, on ? WHITE : CAP_INK, rows[i]);
+        if (on) {
+            draw_round(8, y + 2, 304, SET_H, 10, SHADOW);
+            fill_shade(8, y, 304, SET_H, 10, CR_ALL, TAB_TOP, ACCENT, TAB_BOT);
+            gloss_line(8, y, 304, SET_H, 10, CR_ALL);
+        } else {
+            draw_round(8, y + 2, 304, SET_H, 10, BTN_SHADOW);
+            fill_shade(8, y, 304, SET_H, 10, CR_ALL, WHITE, WHITE, PK_RGBA(0xF4, 0xF8, 0xF7, 255));
+        }
+        draw_text(18, y + (SET_H - font_line_px(BOLD)) / 2, BOLD, on ? WHITE : CAP_INK, text);
     }
-    draw_text(16, 192, 1, INK_STRONG, APP_VERSION_LABEL);
-    draw_text(16, 214, 1, INK_SOFT, "A select    B back");
+    if (g.update_status[0]) draw_text(16, 186, 1, g.update_state == UPD_FAILED ? COL_ERR : INK_STRONG, g.update_status);
+    if (g.update_state == UPD_DOWNLOADING) {
+        int pct = g.update_pct < 0 ? 0 : g.update_pct;
+        if (pct > 100) pct = 100;
+        draw_round(16, 206, 288, 8, 4, PK_RGBA(0xC4, 0xED, 0xE7, 255));
+        if (pct > 0) draw_round(16, 206, 288 * pct / 100, 8, 4, ACCENT);
+    } else {
+        draw_text(16, 214, 1, INK_SOFT, "A select    B back");
+    }
 }
 
 static void draw_dex(void) {

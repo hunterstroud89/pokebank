@@ -91,8 +91,6 @@ static void shutdown_all(void) {
 }
 
 int main(int argc, char **argv) {
-    (void)argc;
-    (void)argv;
     gfxInitDefault();
     if (!draw_init()) {
         gfxExit();
@@ -119,6 +117,7 @@ int main(int argc, char **argv) {
     http_ok = 1;
     sound_init();
     app_boot();
+    app_set_launch_path(argc > 0 ? argv[0] : NULL);
     while (aptMainLoop()) {
         Input in;
         char prefill[96];
@@ -135,12 +134,13 @@ int main(int argc, char **argv) {
             else app_cancel_keyboard();
             continue;
         }
-        if (app_job()) {
+        if (app_job() && !app_update_busy()) {
             draw_start();
             app_draw();
             draw_present();
             app_run_job();
         }
+        app_service();
         draw_start();
         app_draw();
         draw_present();

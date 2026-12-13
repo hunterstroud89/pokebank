@@ -4,6 +4,10 @@ set -eu
 cd "$(dirname "$0")/.."
 out="${1:-/tmp/pokebank-preview}"
 mkdir -p "$out" build
+gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O2 -D_GNU_SOURCE \
+    -Iinclude -o build/update_test \
+    source/jsonutil.c source/update.c host/update_test.c
+./build/update_test
 export POKEBANK_CONFIG="$out/config.ini"
 rm -f "$POKEBANK_CONFIG"
 gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -fno-strict-aliasing -O2 -D_GNU_SOURCE \

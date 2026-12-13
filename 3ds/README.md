@@ -1,6 +1,6 @@
 # PokéBank for Nintendo 3DS
 
-A homebrew client for the self-hosted bank in this repo. It speaks plain HTTP to the same web UI the browser uses (the nginx port, usually `8090`). The 3DS does not use HTTPS; its TLS stack is too old for a current server.
+A homebrew client for the self-hosted bank in this repo. It speaks plain HTTP to the same web UI the browser uses (the nginx port, usually `8090`). Bank traffic stays on plain HTTP. Update checks are the one HTTPS call, and they go to GitHub rather than the bank.
 
 It opens on your Home boxes. You can move a Pokémon between slots and boxes, and mark favorites. It does not read a game save.
 
@@ -19,6 +19,12 @@ It opens on your Home boxes. You can move a Pokémon between slots and boxes, an
 On the first launch the software keyboard opens. Type the computer's address and the web UI port, for example `host:8090`. Do not type `http://`. An `https://` address is rejected.
 
 The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELECT (or the gear on the summary) and choose **Change server** to edit it. Use the same host and port you use for the web UI on your LAN. The login proxy in `deploy/pokehome.php` is not supported; point the 3DS at the UI port directly.
+
+## Updates
+
+After the boxes have loaded, the app asks GitHub once for `https://api.github.com/repos/hunterstroud89/pokebank/releases?per_page=10`. The check runs on a side thread with a short timeout, so a missing network or a rate limit does not block the box grid. Settings also has **Check for updates**. When a newer stable tag named `3ds-v*` is published, the row becomes **Update to vX.Y.Z** and a small dot appears on the gear.
+
+Choosing that row downloads `PokeBank.cia` or `PokeBank.3dsx` from the release. An installed CIA is installed to the SD card with the AM service. A Homebrew Launcher `.3dsx` is written over the running path, or to `sdmc:/3ds/PokeBank/PokeBank.3dsx` when the launch path is not a `.3dsx`. Restart the app to use the new version. The console trust store cannot validate current public certificates, so this GitHub connection does not check the certificate. The bank connection is unchanged and still refuses `https://`.
 
 ## Controls
 
