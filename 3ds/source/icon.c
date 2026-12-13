@@ -54,7 +54,7 @@ void icon_gear(uint8_t *rgba, int size) {
             int disc = r < c * 0.98f;
             if (!disc || hole) continue;
             if (ring || tooth) put(rgba, size, x, y, 255, 255, 255, 255);
-            else put(rgba, size, x, y, 0x14, 0x98, 0xB0, 255);
+            else put(rgba, size, x, y, 0x1C, 0xC0, 0xB1, 255);
         }
     }
 }
@@ -80,7 +80,7 @@ void icon_star(uint8_t *rgba, int size, int filled) {
         for (int x = 0; x < size; x++) {
             int on = inside(xs, ys, 10, x + 0.5f, y + 0.5f);
             int hole = filled ? 0 : inside(ixs, iys, 10, x + 0.5f, y + 0.5f);
-            if (on && !hole) put(rgba, size, x, y, filled ? 224 : 20, filled ? 160 : 152, filled ? 32 : 176, 255);
+            if (on && !hole) put(rgba, size, x, y, filled ? 224 : 0x0F, filled ? 160 : 0x9A, filled ? 32 : 0x8D, 255);
         }
     }
 }
@@ -92,7 +92,7 @@ void icon_folder(uint8_t *rgba, int size) {
         for (int x = 0; x < size; x++) {
             int body = x > size / 8 && x < size - size / 8 && y > size / 3 && y < size - size / 8;
             int tab = x > size / 8 && x < size / 2 && y > size / 5 && y <= size / 3;
-            if (body || tab) put(rgba, size, x, y, 0x14, 0x98, 0xB0, 255);
+            if (body || tab) put(rgba, size, x, y, 0x1C, 0xC0, 0xB1, 255);
             (void)c;
         }
     }
@@ -109,7 +109,7 @@ void icon_info(uint8_t *rgba, int size) {
             int ring = r <= c * 0.92f && r >= c * 0.70f;
             int dot = r <= c * 0.16f && y < c;
             int stem = fabsf(dx) <= c * 0.14f && y > c * 0.15f && y < c * 1.55f && y > c;
-            if (ring || dot || stem) put(rgba, size, x, y, 0x14, 0x98, 0xB0, 255);
+            if (ring || dot || stem) put(rgba, size, x, y, 0x1C, 0xC0, 0xB1, 255);
         }
     }
 }

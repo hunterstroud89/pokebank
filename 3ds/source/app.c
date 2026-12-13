@@ -21,25 +21,37 @@
 #include <stdio.h>
 #include <string.h>
 
-#define INK PK_RGBA(0x2C, 0x45, 0x58, 255)
-#define INK_STRONG PK_RGBA(0x1B, 0x31, 0x44, 255)
-#define INK_BUTTON PK_RGBA(0x1E, 0x4A, 0x5C, 255)
-#define INK_SOFT PK_RGBA(0x6E, 0x87, 0x96, 255)
-#define ACCENT PK_RGBA(0x14, 0x98, 0xB0, 255)
-#define FOCUS PK_RGBA(20, 200, 192, 255)
+/* Copied from web/style.css, not a nearby Tailwind green.
+ * --teal #1cc0b1, --teal2 #0f9a8d, --teal3 #0b7d73,
+ * --bg1 #e6f8f5, --bg2 #c4ede7, --ink #1f3338, --muted #6f858a.
+ * The box frame is #3fd0c3 down to #18a99c. */
+#define INK PK_RGBA(0x1F, 0x33, 0x38, 255)
+#define INK_STRONG PK_RGBA(0x16, 0x30, 0x2C, 255)
+#define INK_BUTTON PK_RGBA(0x0B, 0x7D, 0x73, 255)
+#define INK_SOFT PK_RGBA(0x6F, 0x85, 0x8A, 255)
+#define ACCENT PK_RGBA(0x1C, 0xC0, 0xB1, 255)
+#define TEAL2 PK_RGBA(0x0F, 0x9A, 0x8D, 255)
+#define TEAL3 PK_RGBA(0x0B, 0x7D, 0x73, 255)
+#define FOCUS ACCENT
 #define WHITE PK_RGBA(255, 255, 255, 255)
-#define TOP_A PK_RGBA(0xD4, 0xF3, 0xF6, 255)
-#define TOP_B PK_RGBA(0xF7, 0xFB, 0xFC, 255)
-#define BOT_A PK_RGBA(0xD0, 0xF0, 0xF6, 255)
-#define BOT_B PK_RGBA(0xF7, 0xFC, 0xFD, 255)
-#define SLOT_EMPTY PK_RGBA(0xE7, 0xF3, 0xF6, 255)
-#define TRACK PK_RGBA(0xE3, 0xEE, 0xF2, 255)
-#define IV_BAR PK_RGBA(0x14, 0xC8, 0xC0, 255)
-#define EV_BAR PK_RGBA(0x2B, 0x7F, 0xD4, 255)
+#define TOP_A PK_RGBA(0xE3, 0xF7, 0xF4, 255)
+#define TOP_B PK_RGBA(0xC4, 0xED, 0xE7, 255)
+#define BOT_A TOP_A
+#define BOT_B TOP_B
+#define SLOT_EMPTY PK_RGBA(0xE6, 0xF8, 0xF5, 255)
+#define TRACK PK_RGBA(0xD4, 0xEF, 0xE9, 255)
+#define IV_BAR ACCENT
+#define EV_BAR TEAL3
 #define GOLD PK_RGBA(224, 160, 32, 255)
 #define COL_ERR PK_RGBA(176, 64, 48, 255)
-#define TAB_COL PK_RGBA(20, 150, 196, 255)
-#define SHADOW PK_RGBA(26, 74, 92, 40)
+#define TAB_TOP PK_RGBA(0x3F, 0xD0, 0xC3, 255)
+#define TAB_BOT PK_RGBA(0x0F, 0x9A, 0x8D, 255)
+#define EDGE PK_RGBA(0xBF, 0xE3, 0xDE, 255)
+#define SHADOW PK_RGBA(0x0E, 0x8F, 0x84, 56)
+#define BTN_TOP PK_RGBA(0xFE, 0xFC, 0xF5, 255)
+#define BTN_BOT PK_RGBA(0xC9, 0xC2, 0xA4, 255)
+#define BTN_EDGE PK_RGBA(0xB3, 0xAA, 0x83, 255)
+#define BTN_SHADOW PK_RGBA(0x50, 0x46, 0x20, 64)
 
 #define SLOT_W 60
 #define SLOT_H 34
@@ -52,8 +64,8 @@
 #define STAR_X 200
 #define STAR_Y 6
 #define STAR_S 22
-#define GEAR_X 288
-#define GEAR_Y 4
+#define GEAR_X 284
+#define GEAR_Y 7
 #define GEAR_S 24
 #define TAB_H 32
 #define TAB_W 126
@@ -142,6 +154,7 @@ static struct {
     int dex_row;
     int dex_n;
     int dex_ids[160];
+    int buttons;
 } g;
 
 static void set_msg(const char *s) {
@@ -564,6 +577,7 @@ static void move_cursor(int dirx, int diry) {
 
 void app_handle_input(const Input *in) {
     if (!in) return;
+    g.buttons = in->held;
     if (g.screen == SCR_SETUP) {
         if (in->down & BTN_A) g.kbd_pending = 1;
         if (in->down & BTN_START) g.quit = 1;
@@ -962,31 +976,113 @@ static void backdrop(int bottom) {
     draw_vgradient(bottom ? BOT_A : TOP_A, bottom ? BOT_B : TOP_B);
 }
 
-static void label_at(int x, int y, int w, int h, const char *text, uint32_t color) {
-    int tw = font_width_px(text, 1);
-    int th = font_line_px(1);
-    int tx = x + (w - tw) / 2;
-    int ty = y + (h - th) / 2;
-    if (tx < x + 2) tx = x + 2;
-    if (ty < y) ty = y;
-    draw_text(tx, ty, 1, color, text);
+static uint32_t mix(uint32_t a, uint32_t b, int num, int den) {
+    int ch;
+    uint32_t out = 0;
+    if (den <= 0) return a;
+    for (ch = 0; ch < 4; ch++) {
+        int shift = ch * 8;
+        int av = (int)((a >> shift) & 255);
+        int bv = (int)((b >> shift) & 255);
+        out |= (uint32_t)(av + (bv - av) * num / den) << shift;
+    }
+    return out;
+}
+
+static uint32_t dim(uint32_t c) {
+    return PK_RGBA(((c & 255) * 9) / 10, (((c >> 8) & 255) * 9) / 10, (((c >> 16) & 255) * 9) / 10, (c >> 24) & 255);
+}
+
+static int round_inset(int row, int h, int radius) {
+    int cy, dy, dx2, dx;
+    if (radius <= 0 || (row >= radius && row < h - radius)) return 0;
+    cy = row < radius ? radius : (h - 1 - radius);
+    dy = row - cy;
+    dx2 = radius * radius - dy * dy;
+    dx = 0;
+    while ((dx + 1) * (dx + 1) <= dx2) dx++;
+    return radius - dx;
+}
+
+/* Vertical gloss, the way 3dsDL's drawButtonBody shades a button. */
+static void fill_round_v(int x, int y, int w, int h, int radius, uint32_t top, uint32_t bottom) {
+    int row;
+    if (w <= 0 || h <= 0) return;
+    if (radius > w / 2) radius = w / 2;
+    if (radius > h / 2) radius = h / 2;
+    for (row = 0; row < h; row++) {
+        int inset = round_inset(row, h, radius);
+        if (w - inset * 2 <= 0) continue;
+        draw_fill(x + inset, y + row, w - inset * 2, 1, mix(top, bottom, row, h > 1 ? h - 1 : 1));
+    }
 }
 
 static void plate(int x, int y, int w, int h, int radius, uint32_t fill) {
     draw_round(x, y + 2, w, h, radius, SHADOW);
-    draw_round(x - 1, y - 1, w + 2, h + 2, radius + 1, PK_RGBA(176, 210, 220, 255));
+    draw_round(x - 1, y - 1, w + 2, h + 2, radius + 1, EDGE);
     draw_round(x, y, w, h, radius, fill);
 }
 
-static void button_at(int x, int y, int w, int h, const char *text) {
-    plate(x, y, w, h, 12, WHITE);
-    label_at(x, y, w, h, text, INK_BUTTON);
+/* Shadow, crisp edge, body gradient, and a top gloss line. pressed sinks it. */
+static void tactile(int x, int y, int w, int h, int radius, uint32_t top, uint32_t bottom,
+                    uint32_t edge, uint32_t shadow, int pressed) {
+    int gloss_w;
+    int inset;
+    if (pressed) {
+        y += 1;
+        top = dim(top);
+        bottom = dim(bottom);
+        edge = dim(edge);
+    } else if ((shadow >> 24) != 0) {
+        draw_round(x, y + 2, w, h, radius, shadow);
+    }
+    fill_round_v(x - 1, y - 1, w + 2, h + 2, radius + 1, edge, dim(edge));
+    fill_round_v(x, y, w, h, radius, top, bottom);
+    inset = radius > 4 ? radius * 2 / 3 : 4;
+    gloss_w = w - inset * 2;
+    if (gloss_w > 8) draw_fill(x + inset, y + 1, gloss_w, 2, PK_RGBA(255, 255, 255, pressed ? 90 : 180));
 }
 
-static void tab_at(int x, const char *text) {
-    draw_round(x, TAB_Y, TAB_W, TAB_H, 14, TAB_COL);
-    draw_fill(x, TAB_Y + TAB_H - 14, TAB_W, 14, TAB_COL);
-    label_at(x, TAB_Y, TAB_W, TAB_H, text, WHITE);
+static int badge_w(const char *key) {
+    int w = font_width_px(key, 1) + 8;
+    if (w < 16) w = 16;
+    return w;
+}
+
+static void key_badge(int x, int y, const char *key, int on_green) {
+    int tw = font_width_px(key, 1);
+    int w = badge_w(key);
+    int h = 16;
+    draw_round(x, y, w, h, h / 2, on_green ? WHITE : ACCENT);
+    draw_text(x + (w - tw) / 2, y + (h - font_line_px(1)) / 2, 1, on_green ? TEAL3 : WHITE, key);
+}
+
+static void button_key(int x, int y, int w, int h, const char *key, const char *label, int pressed) {
+    int bw = badge_w(key);
+    int lw = font_width_px(label, 1);
+    int gap = 5;
+    int total = bw + gap + lw;
+    int sx = x + (w - total) / 2;
+    int py = y + (pressed ? 1 : 0);
+    int by = py + (h - 16) / 2;
+    if (sx < x + 4) sx = x + 4;
+    tactile(x, y, w, h, h / 2, BTN_TOP, BTN_BOT, BTN_EDGE, BTN_SHADOW, pressed);
+    key_badge(sx, by, key, 0);
+    draw_text(sx + bw + gap, py + (h - font_line_px(1)) / 2, 1, INK_BUTTON, label);
+}
+
+static void tab_key(int x, const char *key, const char *label, int pressed) {
+    int bw = badge_w(key);
+    int lw = font_width_px(label, 1);
+    int gap = 6;
+    int total = bw + gap + lw;
+    int sx = x + (TAB_W - total) / 2;
+    int py = TAB_Y + (pressed ? 1 : 0);
+    if (sx < x + 8) sx = x + 8;
+    if (!pressed) draw_round(x + 6, TAB_Y - 2, TAB_W - 12, 8, 4, SHADOW);
+    tactile(x, TAB_Y, TAB_W, TAB_H, 14, TAB_TOP, TAB_BOT, TEAL3, 0, pressed);
+    key_badge(sx, py + (TAB_H - 16) / 2, key, 1);
+    draw_text(sx + bw + gap, py + (TAB_H - font_line_px(1)) / 2, 1, WHITE, label);
 }
 
 static void gear_at(void) {
@@ -1147,7 +1243,7 @@ static void draw_summary(const Pkm *p) {
             int cx = 18 + col * 146;
             int cy = 112 + row * 16;
             snprintf(chip, sizeof chip, "%s", mv ? mv : "-");
-            draw_round(cx, cy, 136, 16, 6, PK_RGBA(236, 247, 250, 255));
+            draw_round(cx, cy, 136, 16, 6, SLOT_EMPTY);
             draw_text(cx + 6, cy + 1, 1, INK_STRONG, chip);
         }
     } else {
@@ -1163,23 +1259,21 @@ static void draw_summary(const Pkm *p) {
 
 static void draw_hints(void) {
     int x, w;
-    char left[24];
     if (g.holding) {
         hint_box(0, 2, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "A  Drop");
+        button_key(x, HINT_Y, w, HINT_H, "A", "Drop", g.buttons & BTN_A);
         hint_box(1, 2, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "B  Cancel");
+        button_key(x, HINT_Y, w, HINT_H, "B", "Cancel", g.buttons & BTN_B);
     } else {
         hint_box(0, 3, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "L  Prev");
+        button_key(x, HINT_Y, w, HINT_H, "L", "Prev", g.buttons & BTN_L);
         hint_box(1, 3, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "START Menu");
+        button_key(x, HINT_Y, w, HINT_H, "START", "Menu", g.buttons & BTN_START);
         hint_box(2, 3, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "R  Next");
+        button_key(x, HINT_Y, w, HINT_H, "R", "Next", g.buttons & BTN_R);
     }
-    snprintf(left, sizeof left, "X  %s", g.page == 0 ? "Stats" : "Summary");
-    tab_at(0, left);
-    tab_at(320 - TAB_W, "Y  Move");
+    tab_key(0, "X", g.page == 0 ? "Stats" : "Summary", g.buttons & BTN_X);
+    tab_key(320 - TAB_W, "Y", "Move", g.buttons & BTN_Y);
 }
 
 static void draw_view_bottom(void) {
@@ -1206,8 +1300,8 @@ static void draw_menu(void) {
     for (int i = 0; i < 4; i++) {
         int y = 36 + i * 44;
         int on = i == g.menu_row;
-        plate(12, y, 296, 38, 10, on ? PK_RGBA(220, 248, 246, 255) : WHITE);
-        if (on) draw_fill(12, y + 8, 4, 22, ACCENT);
+        plate(12, y, 296, 38, 10, on ? SLOT_EMPTY : WHITE);
+        if (on) draw_fill(16, y + 8, 4, 22, ACCENT);
         if (i == 0) draw_rgba(24, y + 11, 16, 16, folder_px, 16, 16);
         else if (i == 1) draw_rgba(24, y + 11, 16, 16, info_px, 16, 16);
         else if (i == 2) draw_rgba(24, y + 11, 16, 16, star_on, STAR_S, STAR_S);
@@ -1225,8 +1319,9 @@ static void draw_settings(void) {
     for (int i = 0; i < 4; i++) {
         int y = 24 + i * 40;
         int on = i == g.settings_row;
-        plate(8, y, 304, 34, 10, on ? GOLD : WHITE);
-        draw_text(18, y + 10, 1, on ? INK_STRONG : INK, rows[i]);
+        if (on) tactile(8, y, 304, 34, 10, TAB_TOP, TAB_BOT, TEAL3, SHADOW, 0);
+        else plate(8, y, 304, 34, 10, WHITE);
+        draw_text(18, y + 10, 1, on ? WHITE : INK, rows[i]);
     }
     draw_text(16, 192, 1, INK_STRONG, APP_VERSION_LABEL);
     draw_text(16, 214, 1, INK_SOFT, "A select    B back");

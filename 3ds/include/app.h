@@ -32,6 +32,7 @@ enum {
 
 typedef struct Input {
     int down;
+    int held;
     int touch;
     int tx;
     int ty;

@@ -15,22 +15,28 @@ static u32 *soc_buf;
 static int soc_ok;
 static int http_ok;
 
+static void map_keys(u32 keys, int *out) {
+    if (keys & KEY_A) *out |= BTN_A;
+    if (keys & KEY_B) *out |= BTN_B;
+    if (keys & KEY_X) *out |= BTN_X;
+    if (keys & KEY_Y) *out |= BTN_Y;
+    if (keys & KEY_L) *out |= BTN_L;
+    if (keys & KEY_R) *out |= BTN_R;
+    if (keys & KEY_START) *out |= BTN_START;
+    if (keys & KEY_SELECT) *out |= BTN_SELECT;
+    if (keys & KEY_DUP) *out |= BTN_UP;
+    if (keys & KEY_DDOWN) *out |= BTN_DOWN;
+    if (keys & KEY_DLEFT) *out |= BTN_LEFT;
+    if (keys & KEY_DRIGHT) *out |= BTN_RIGHT;
+}
+
 static void fill_input(Input *in) {
     u32 down = hidKeysDown();
+    u32 held = hidKeysHeld();
     touchPosition touch;
     memset(in, 0, sizeof *in);
-    if (down & KEY_A) in->down |= BTN_A;
-    if (down & KEY_B) in->down |= BTN_B;
-    if (down & KEY_X) in->down |= BTN_X;
-    if (down & KEY_Y) in->down |= BTN_Y;
-    if (down & KEY_L) in->down |= BTN_L;
-    if (down & KEY_R) in->down |= BTN_R;
-    if (down & KEY_START) in->down |= BTN_START;
-    if (down & KEY_SELECT) in->down |= BTN_SELECT;
-    if (down & KEY_DUP) in->down |= BTN_UP;
-    if (down & KEY_DDOWN) in->down |= BTN_DOWN;
-    if (down & KEY_DLEFT) in->down |= BTN_LEFT;
-    if (down & KEY_DRIGHT) in->down |= BTN_RIGHT;
+    map_keys(down, &in->down);
+    map_keys(held, &in->held);
     if (down & KEY_TOUCH) {
         hidTouchRead(&touch);
         in->touch = 1;

@@ -171,7 +171,7 @@ int main(int argc, char **argv) {
     expect(p.sprite_ready && p.sprite_corner_a == 0 && p.sprite_opaque > 50, "Bulbasaur sprite decoded with alpha");
     expect(p.sprite_g > p.sprite_r && p.sprite_g > p.sprite_b, "Bulbasaur sprite is green");
     shot(out, "04-boxes");
-    expect(near_count(0, 20, 200, 192, 12) > 40, "cursor ring is on the top screen");
+    expect(near_count(0, 0x1C, 0xC0, 0xB1, 12) > 40, "cursor ring is on the top screen");
     expect(near_count(0, 255, 255, 255, 0) > 40, "top screen has the white slots");
     tap(BTN_R);
     tap(BTN_RIGHT);

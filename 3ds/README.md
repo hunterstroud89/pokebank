@@ -62,7 +62,7 @@ A favorite is the star on the summary header. Touch it to mark or unmark the Pok
 
 Sprites are the same small PNGs the web UI serves: `/img/pokemon/<species>.png` and `/img/pokemon/shiny/<species>.png`. They are decoded with [stb_image](https://github.com/nothings/stb) (public domain) and scaled to 32×32. Run `scripts/fetch-sprites.sh` on the server or the tiles fall back to the dex number and a short name. After two network failures in a row, further sprite downloads are skipped until the next box load, so a dead server cannot stall the grid. PNGs larger than 512 pixels on a side are skipped.
 
-Text uses the public-domain [font8x8](https://github.com/dhepper/font8x8) bitmap font, so the UI does not depend on the 3DS system font. 3dsDL draws with M PLUS Rounded, which needs its own font atlas. This client keeps one bitmap font so the console and the host preview render the same glyphs.
+Text is Rounded M+ 1c Medium at 12px and 16px, so the console and the host preview draw the same glyphs. See `THIRD_PARTY.md`.
 
 The cursor ring, the rounded buttons, and the five UI sounds follow [3dsDL](https://github.com/ankushKun/3dsDL) (GPL-3.0-or-later, commit `2dd1f19626807474fcd9277b4200ba18d918de6f`). The sounds are the chimes from `source/core/chime.cpp`, played the way `source/app/sound.cpp` plays them. See `THIRD_PARTY.md`.
 
