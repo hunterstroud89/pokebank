@@ -7,7 +7,8 @@
 
 #include <stdint.h>
 
-/* Original drawings. Not taken from a sprite sheet. */
+/* kind: 0 gear, 1 folder, 2 info, 3 filled star, 4 star outline. */
+void icon_mark(uint8_t *rgba, int size, int kind, int r, int g, int b);
 void icon_gear(uint8_t *rgba, int size);
 void icon_star(uint8_t *rgba, int size, int filled);
 void icon_folder(uint8_t *rgba, int size);

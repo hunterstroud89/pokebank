@@ -14,7 +14,8 @@ typedef struct FontGlyph {
     short top;
 } FontGlyph;
 
-/* Scale 1 is the 12px face. Scale 2 is the 16px face, not a stretched copy. */
+/* Scale 1 is 12px Medium. Scale 2 is 16px Medium.
+ * Scale 3 is 12px Bold. Scale 4 is 16px Bold. None of them is a stretch. */
 int font_next(const char **text, int *index);
 const FontGlyph *font_glyph(int index, int scale);
 const unsigned char *font_atlas(int *w, int *h);

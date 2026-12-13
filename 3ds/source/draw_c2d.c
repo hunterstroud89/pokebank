@@ -52,15 +52,16 @@ static int build_font(void) {
     int aw = 0, ah = 0;
     const unsigned char *src = font_atlas(&aw, &ah);
     u32 *dst;
-    if (aw != 256 || ah != 128 || !src) return 0;
-    if (!C3D_TexInit(&font_tex, 256, 128, GPU_RGBA8)) return 0;
+    if (!src || aw <= 0 || ah <= 0 || aw > 256 || ah > 512) return 0;
+    if ((aw & (aw - 1)) != 0 || (ah & (ah - 1)) != 0) return 0;
+    if (!C3D_TexInit(&font_tex, (u16)aw, (u16)ah, GPU_RGBA8)) return 0;
     dst = (u32 *)font_tex.data;
-    memset(dst, 0, 256 * 128 * 4);
+    memset(dst, 0, (size_t)aw * (size_t)ah * 4);
     for (int y = 0; y < ah; y++) {
         for (int x = 0; x < aw; x++) {
             unsigned a = src[y * aw + x];
             if (!a) continue;
-            write_texel(dst, 256, x, y, (u32)a | 0xFFFFFF00u);
+            write_texel(dst, aw, x, y, (u32)a | 0xFFFFFF00u);
         }
     }
     C3D_TexSetFilter(&font_tex, GPU_NEAREST, GPU_NEAREST);

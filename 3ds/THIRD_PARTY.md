@@ -9,9 +9,9 @@
 - `source/core/chime.cpp` — the five synthesized UI tones (move, select, back, error, notify), including the bell envelope and the low-pass
 - `source/app/sound.cpp` — ndsp playback with two lanes per effect so a repeat does not click
 
-The rounded summary card and the cursor ring follow `source/app/ui.cpp` (`fillShape`, `drawFocus`). Button bodies follow `drawButtonBody`: a drop shadow, a darker edge, a vertical gloss, and a one-pixel sink while the key is held. Key caps (A, B, X, Y, L, R, START) are drawn the way `drawKeyCap` draws them when the system font has no button glyph. Corners are a small antialiased circle mask, not citro2d's procedural circle and not 3dsDL's `icons.png` atlas. No 3dsDL image files are copied into this tree. The greens are the web UI's `--teal` `#1cc0b1`, `--teal2` `#0f9a8d`, and `--teal3` `#0b7d73` from `web/style.css`.
+The rounded summary card and the cursor ring follow `source/app/ui.cpp` (`fillShape`, `drawFocus`). The bottom tabs follow `drawTab`: flush with the outer and bottom edges, with only the inner top corner rounded. Hint buttons follow `drawButtonBody`'s white body, cool-grey bevel, and drop shadow, without a dark stroke. Key caps are drawn here because the host preview has no system-font button glyphs. The gear, star, folder, and info marks in `source/icon.c` are the alpha masks of those cells in `romfs/ui/icons.png` from the same commit. The greens are the web UI's `--teal` `#1cc0b1`, `--teal2` `#0f9a8d`, and `--teal3` `#0b7d73` from `web/style.css`, and the tab gradient is the box frame `#3fd0c3` to `#0f9a8d`.
 
-Text is a 12px and 16px bitmap of Rounded M+ 1c Medium, rasterized once so the console and the host preview draw the same glyphs at 1:1 pixels (nearest filter, no scale-up). The bitmaps stay under the SIL Open Font License; see `third_party/MPLUSRounded1c-OFL.txt`. `third_party/font8x8_basic.h` is unused. The gear, star, folder, and info marks in `source/icon.c` are original drawings.
+Text is a 12px and 16px bitmap of Rounded M+ 1c Medium and Bold, rasterized once so the console and the host preview draw the same glyphs at 1:1 pixels (nearest filter, no scale-up). Button labels, menu titles, and Pokémon names use the Bold face. The bitmaps stay under the SIL Open Font License; see `third_party/MPLUSRounded1c-OFL.txt`. `third_party/font8x8_basic.h` is unused.
 
 ## Other
 

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Rasterize Rounded M+ 1c Medium into source/font_data.c.
+"""Rasterize Rounded M+ 1c Medium and Bold into source/font_data.c.
 
-The bitmap atlas stays under the SIL Open Font License. Pass the Medium
-TTF from https://github.com/coz-m/MPLUS_FONTS (not committed; it is large).
+The bitmap atlas stays under the SIL Open Font License. Pass the two
+TTFs from https://github.com/coz-m/MPLUS_FONTS (not committed; they are large).
 """
 import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ATLAS = 256
+MAX_H = 512
 SIZES = (12, 16)  # body, title
 
 
@@ -37,25 +38,29 @@ def raster(font, ch):
     return canvas.crop(box), box[0], box[1]
 
 
+def load_face(path, size):
+    font = ImageFont.truetype(path, size)
+    ascent, descent = font.getmetrics()
+    glyphs = []
+    trim = ascent
+    for cp in list(range(32, 127)) + [0xE9]:
+        ch = chr(cp)
+        if ch == " ":
+            glyphs.append((cp, None, 0, 0, int(round(font.getlength(ch)))))
+            continue
+        img, left, top = raster(font, ch)
+        trim = min(trim, top)
+        glyphs.append((cp, img, left, top, int(round(font.getlength(ch)))))
+    return (size, ascent, descent, trim, glyphs)
+
 def main():
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: bake_font.py font.ttf source/font_data.c")
-    path, out_path = sys.argv[1], sys.argv[2]
+    if len(sys.argv) != 4:
+        raise SystemExit("usage: bake_font.py medium.ttf bold.ttf source/font_data.c")
+    medium, bold, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
     faces = []
-    for size in SIZES:
-        font = ImageFont.truetype(path, size)
-        ascent, descent = font.getmetrics()
-        glyphs = []
-        trim = ascent
-        for cp in list(range(32, 127)) + [0xE9]:
-            ch = chr(cp)
-            if ch == " ":
-                glyphs.append((cp, None, 0, 0, int(round(font.getlength(ch)))))
-                continue
-            img, left, top = raster(font, ch)
-            trim = min(trim, top)
-            glyphs.append((cp, img, left, top, int(round(font.getlength(ch)))))
-        faces.append((size, ascent, descent, trim, glyphs))
+    for path in (medium, bold):
+        for size in SIZES:
+            faces.append(load_face(path, size))
 
     boxes = []
     for _, _, _, _, glyphs in faces:
@@ -66,7 +71,7 @@ def main():
     atlas_h = 1
     while atlas_h < used:
         atlas_h *= 2
-    if atlas_h > ATLAS:
+    if atlas_h > MAX_H:
         raise SystemExit(f"atlas needs {used}px of height")
     atlas = Image.new("L", (ATLAS, atlas_h), 0)
     slot = 0
@@ -86,7 +91,7 @@ def main():
 
     pixels = list(atlas.getdata())
     lines = []
-    lines.append("/* Rasterized from Rounded M+ 1c Medium (The M+ FONTS Project).")
+    lines.append("/* Rasterized from Rounded M+ 1c Medium and Bold (The M+ FONTS Project).")
     lines.append(" * SIL Open Font License 1.1. See third_party/MPLUSRounded1c-OFL.txt.")
     lines.append(" * This bitmap data stays under that license. The functions below are GPL-3.0-or-later.")
     lines.append(" * Copyright (C) 2026 the PokéBank contributors, for the loader.")
@@ -103,7 +108,7 @@ def main():
         lines.append(f"    {chunk},")
     lines.append("};")
     lines.append("")
-    lines.append("const FontGlyph font_glyphs[2][128] = {")
+    lines.append("const FontGlyph font_glyphs[4][128] = {")
     for _, _, _, _, table in records:
         lines.append("    {")
         for i, g in enumerate(table):
@@ -113,13 +118,11 @@ def main():
                 lines.append("        {%d, %d, %d, %d, %d, %d, %d}," % g)
         lines.append("    },")
     lines.append("};")
-    lines.append("const int font_line_h[2] = {%d, %d};" % (
-        records[0][1] + records[0][2] - records[0][3],
-        records[1][1] + records[1][2] - records[1][3],
-    ))
+    lines.append("const int font_line_h[4] = {%s};" % ", ".join(
+        str(rec[1] + rec[2] - rec[3]) for rec in records))
     lines.append("")
     lines.append("const FontGlyph *font_glyph(int index, int scale) {")
-    lines.append("    int face = scale >= 2 ? 1 : 0;")
+    lines.append("    int face = scale >= 4 ? 3 : scale == 3 ? 2 : scale == 2 ? 1 : 0;")
     lines.append("    if (index < 0 || index > 127) index = '?';")
     lines.append("    return &font_glyphs[face][index];")
     lines.append("}")
@@ -131,7 +134,8 @@ def main():
     lines.append("}")
     lines.append("")
     lines.append("int font_line_px(int scale) {")
-    lines.append("    return font_line_h[scale >= 2 ? 1 : 0];")
+    lines.append("    int face = scale >= 4 ? 3 : scale == 3 ? 2 : scale == 2 ? 1 : 0;")
+    lines.append("    return font_line_h[face];")
     lines.append("}")
     lines.append("")
     lines.append("int font_next(const char **text, int *index) {")
