@@ -62,8 +62,8 @@
 #define GAP_Y 4
 #define GRID_Y0 48
 #define HINT_Y 166
-#define HINT_H 26
-#define TAB_Y 204
+#define HINT_H 36
+#define TAB_Y 209
 #define STAR_X 200
 #define STAR_Y 6
 #define STAR_S 22
@@ -71,7 +71,7 @@
 #define GEAR_Y 6
 #define GEAR_S 26
 #define ICON_PX 32
-#define TAB_H 36
+#define TAB_H 31
 #define TAB_W 126
 #define JSON_MAX (6 * 1024 * 1024)
 #define PNG_MAX (512 * 1024)
@@ -402,8 +402,20 @@ static void slot_xy(int slot, int *x, int *y) {
     *y = GRID_Y0 + (slot / 6) * (SLOT_H + GAP_Y);
 }
 
+/* Three controls: Prev and Next are equal, Menu is wider so START fits.
+ * Two controls (Drop / Cancel) share the row evenly. */
 static void hint_box(int index, int count, int *x, int *w) {
-    int gap = 6;
+    if (count == 3) {
+        static const int widths[3] = {86, 116, 86};
+        int gap = 8;
+        int total = widths[0] + widths[1] + widths[2] + gap * 2;
+        int cursor = (320 - total) / 2;
+        for (int i = 0; i < index; i++) cursor += widths[i] + gap;
+        *x = cursor;
+        *w = widths[index];
+        return;
+    }
+    int gap = 8;
     int bw = (320 - 16 - gap * (count - 1)) / count;
     *w = bw;
     *x = 8 + index * (bw + gap);
@@ -1060,61 +1072,73 @@ static void plate(int x, int y, int w, int h, int radius, uint32_t fill) {
     draw_round(x, y, w, h, radius, fill);
 }
 
-static int cap_w(const char *key) {
-    int w = font_width_px(key, BOLD) + 10;
-    if (w < 16) w = 16;
+/* 3dsDL drawKeyCap: a 16px circle for one letter, a rounded cap for START.
+ * diameter is the cap height. The letter is Bold 12 so it sits inside the cap. */
+static int cap_w(const char *key, int diameter) {
+    int w = font_width_px(key, BOLD) + (key[1] ? 12 : 8);
+    if (w < diameter) w = diameter;
     return w;
 }
 
-/* Light-grey key cap. on_tab is the white circle used on a green tab. */
-static void key_cap(int x, int y, const char *key, int on_tab) {
+static void key_cap(int x, int y, int diameter, const char *key, int on_tab) {
     int tw = font_width_px(key, BOLD);
-    int w = cap_w(key);
-    int h = 16;
-    int radius = on_tab || key[1] == 0 ? h / 2 : 4;
-    draw_round(x, y, w, h, radius, on_tab ? WHITE : CAP);
-    draw_text(x + (w - tw) / 2, y + (h - font_line_px(BOLD)) / 2, BOLD, on_tab ? TEAL3 : CAP_INK, key);
+    int w = cap_w(key, diameter);
+    int radius = key[1] == 0 ? diameter / 2 : 4;
+    draw_round(x, y, w, diameter, radius, on_tab ? WHITE : CAP);
+    draw_text(x + (w - tw) / 2, y + (diameter - font_line_px(BOLD)) / 2, BOLD,
+              on_tab ? TEAL3 : CAP_INK, key);
 }
 
-/* Crisp white body, cool-grey bottom bevel, soft shadow. No dark stroke. */
+/* 3dsDL drawButton: height >= 34 uses radius 9. White body, cool-grey bevel,
+ * layered shadow, no dark stroke. Label is Bold 16, centred with the cap. */
 static void hint_button(int x, int y, int w, int h, const char *key, const char *label, int pressed) {
-    int bw = cap_w(key);
-    int lw = font_width_px(label, BOLD);
-    int gap = 5;
-    int total = bw + gap + lw;
-    int sx = x + (w - total) / 2;
-    int py = y;
-    if (sx < x + 6) sx = x + 6;
-    if (pressed) {
-        py = y + 1;
-        fill_shade(x, py, w, h, 8, CR_ALL, dim(WHITE), dim(WHITE), dim(BTN_BOT));
-    } else {
-        draw_round(x, y + 2, w, h, 8, BTN_SHADOW);
-        fill_shade(x, y, w, h, 8, CR_ALL, WHITE, WHITE, BTN_BOT);
-    }
-    key_cap(sx, py + (h - 16) / 2, key, 0);
-    draw_text(sx + bw + gap, py + (h - font_line_px(BOLD)) / 2, BOLD, CAP_INK, label);
-}
-
-/* 3dsDL drawTab: flush to the outer and bottom edges, one inner top corner. */
-static void tab_key(int x, const char *key, const char *label, int right, int pressed) {
-    int corners = right ? CR_TL : CR_TR;
-    int bw = cap_w(key);
-    int lw = font_width_px(label, BOLD);
+    int cap_d = 20;
+    int bw = cap_w(key, cap_d);
+    int lw = font_width_px(label, BOLD_LG);
     int gap = 6;
     int total = bw + gap + lw;
-    int inner = 16;
-    int room = TAB_W - inner;
-    int sx = right ? x + inner + (room - total) / 2 : x + (room - total) / 2;
+    int sx = x + (w - total) / 2;
+    int py = y + (pressed ? 1 : 0);
+    int radius = h >= 34 ? 10 : 8;
+    if (sx < x + radius) sx = x + radius;
+    if (pressed) {
+        fill_shade(x, py, w, h, radius, CR_ALL, dim(WHITE), dim(WHITE), dim(BTN_BOT));
+    } else {
+        draw_round(x + 1, y + 3, w, h, radius, BTN_SHADOW);
+        draw_round(x, y + 2, w, h, radius, PK_RGBA(0x6A, 0x88, 0x90, 28));
+        fill_shade(x, y, w, h, radius, CR_ALL, WHITE, WHITE, PK_RGBA(0xE6, 0xEE, 0xF1, 255));
+    }
+    key_cap(sx, py + (h - cap_d) / 2, cap_d, key, 0);
+    draw_text(sx + bw + gap, py + (h - font_line_px(BOLD_LG)) / 2, BOLD_LG, CAP_INK, label);
+}
+
+/* 3dsDL drawTab: y=209, h=31, w=126, only the inner top corner rounded
+ * (radius = min(22, h/2)). The key and the Bold 16 label are centred on the
+ * flat part of the tab, inset 6px away from the rounded corner. */
+static void tab_key(int x, const char *key, const char *label, int right, int pressed) {
+    int corners = right ? CR_TL : CR_TR;
+    int radius = TAB_H / 2;
+    int cap_d = 16;
+    int bw = cap_d;
+    int gap = 5;
+    int lw = font_width_px(label, BOLD_LG);
+    int inset = 6;
+    int centre = right ? x + inset + (TAB_W - inset) / 2 : x + (TAB_W - inset) / 2;
+    int total = bw + gap + lw;
     int py = TAB_Y + (pressed ? 1 : 0);
+    int body_h = TAB_H - (pressed ? 1 : 0);
+    int line_y = py + 2;
+    int line_h = body_h - 2;
+    int sx = centre - total / 2;
     uint32_t c0 = pressed ? dim(TAB_TOP) : TAB_TOP;
     uint32_t c1 = pressed ? dim(ACCENT) : ACCENT;
     uint32_t c2 = pressed ? dim(TAB_BOT) : TAB_BOT;
-    if (sx < x + 8) sx = x + 8;
-    fill_shade(x, py, TAB_W, TAB_H - (pressed ? 1 : 0), 18, corners, c0, c1, c2);
-    gloss_line(x, py, TAB_W, TAB_H, 18, corners);
-    key_cap(sx, py + (TAB_H - 16) / 2 - 1, key, 1);
-    draw_text(sx + bw + gap, py + (TAB_H - font_line_px(BOLD)) / 2 - 1, BOLD, WHITE, label);
+    fill_shade(x, py - 2, TAB_W, 6, radius, corners,
+               PK_RGBA(0x0B, 0x5C, 0x68, 40), PK_RGBA(0x0B, 0x5C, 0x68, 0), PK_RGBA(0x0B, 0x5C, 0x68, 0));
+    fill_shade(x, py, TAB_W, body_h, radius, corners, c0, c1, c2);
+    gloss_line(x, py, TAB_W, body_h, radius, corners);
+    key_cap(sx, line_y + (line_h - cap_d) / 2, cap_d, key, 1);
+    draw_text(sx + bw + gap, line_y + (line_h - font_line_px(BOLD_LG)) / 2, BOLD_LG, WHITE, label);
 }
 
 static void gear_at(void) {
@@ -1334,11 +1358,11 @@ static void draw_menu(void) {
     static const char *subs[4] = {"Box list", "Caught in the bank", "Marked Pokemon", "Server and quit"};
     int bw, mw, hx;
     ensure_icons();
-    bw = cap_w("START");
+    bw = cap_w("START", 18);
     mw = font_width_px("Menu", BOLD_LG);
     hx = (320 - (bw + 8 + mw)) / 2;
-    key_cap(hx, 8, "START", 0);
-    draw_text(hx + bw + 8, 8 + (16 - font_line_px(BOLD_LG)) / 2, BOLD_LG, INK_STRONG, "Menu");
+    key_cap(hx, 8, 18, "START", 0);
+    draw_text(hx + bw + 8, 8 + (18 - font_line_px(BOLD_LG)) / 2, BOLD_LG, INK_STRONG, "Menu");
     for (int i = 0; i < 4; i++) {
         int y = 36 + i * 44;
         int on = i == g.menu_row;
@@ -1353,13 +1377,13 @@ static void draw_menu(void) {
         else if (i == 2) icon = star_teal;
         else if (i == 3) icon = gear_px;
         draw_rgba(27, y + 11, 16, 16, icon, ICON_PX, ICON_PX);
-        draw_text(56, y + 4, BOLD, INK_STRONG, rows[i]);
-        draw_text(56, y + 20, 1, INK_SOFT, subs[i]);
+        draw_text(56, y + 2, BOLD_LG, INK_STRONG, rows[i]);
+        draw_text(56, y + 22, 1, INK_SOFT, subs[i]);
     }
-    bw = cap_w("B");
+    bw = cap_w("B", 16);
     mw = font_width_px("Close", 1);
     hx = (320 - (bw + 6 + mw)) / 2;
-    key_cap(hx, 214, "B", 0);
+    key_cap(hx, 214, 16, "B", 0);
     draw_text(hx + bw + 6, 214 + (16 - font_line_px(1)) / 2, 1, INK_SOFT, "Close");
 }
 
