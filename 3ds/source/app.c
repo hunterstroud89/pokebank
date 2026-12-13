@@ -114,6 +114,7 @@ static struct {
     int pend_on;
     int page;
     int fav_view;
+    int fav_page;
     int dex_row;
     int dex_n;
     int dex_ids[160];
@@ -275,6 +276,7 @@ void app_submit_host(const char *raw) {
     g.cursor = 0;
     g.holding = 0;
     g.fav_view = 0;
+    g.fav_page = 0;
     sprite_clear(&g.held);
     g.screen = SCR_VIEW;
     g.job = JOB_ALL;
@@ -312,8 +314,20 @@ static const Pkm *fav_at(int slot) {
     return NULL;
 }
 
+static int fav_pages(void) {
+    int n = fav_count();
+    if (n <= 0) return 1;
+    return (n + 29) / 30;
+}
+
+static void clamp_fav_page(void) {
+    int pages = fav_pages();
+    if (g.fav_page >= pages) g.fav_page = pages - 1;
+    if (g.fav_page < 0) g.fav_page = 0;
+}
+
 static const Pkm *shown(int slot) {
-    if (g.fav_view) return fav_at(slot);
+    if (g.fav_view) return fav_at(g.fav_page * 30 + slot);
     return model_slot(&g.live, g.box_index, slot);
 }
 
@@ -323,6 +337,19 @@ static void shift_box(int dir) {
     g.box_index = (g.box_index + dir + n) % n;
     if (g.sprite_box != g.box_index && g.job != JOB_ALL && g.job != JOB_MOVE && g.job != JOB_FAV) g.job = JOB_SPRITES;
     sound_play(SND_MOVE);
+}
+
+static void shift_fav(int dir) {
+    int pages = fav_pages();
+    if (pages <= 1) return;
+    g.fav_page = (g.fav_page + dir + pages) % pages;
+    if (g.job != JOB_ALL && g.job != JOB_MOVE && g.job != JOB_FAV) g.job = JOB_SPRITES;
+    sound_play(SND_MOVE);
+}
+
+static void shift_view(int dir) {
+    if (g.fav_view) shift_fav(dir);
+    else shift_box(dir);
 }
 
 static void slot_xy(int slot, int *x, int *y) {
@@ -458,6 +485,7 @@ static void activate_menu(int row) {
         sound_play(SND_SELECT);
     } else if (row == 2) {
         g.fav_view = 1;
+        g.fav_page = 0;
         g.cursor = 0;
         g.screen = SCR_VIEW;
         if (g.live.loaded) g.job = JOB_SPRITES;
@@ -473,7 +501,12 @@ static void move_cursor(int dirx, int diry) {
     int row = g.cursor / 6;
     if (dirx < 0) {
         if (col == 0) {
-            if (!g.fav_view) {
+            if (g.fav_view) {
+                if (fav_pages() > 1) {
+                    shift_fav(-1);
+                    g.cursor = row * 6 + 5;
+                }
+            } else {
                 shift_box(-1);
                 g.cursor = row * 6 + 5;
             }
@@ -483,7 +516,12 @@ static void move_cursor(int dirx, int diry) {
         }
     } else if (dirx > 0) {
         if (col == 5) {
-            if (!g.fav_view) {
+            if (g.fav_view) {
+                if (fav_pages() > 1) {
+                    shift_fav(1);
+                    g.cursor = row * 6;
+                }
+            } else {
                 shift_box(1);
                 g.cursor = row * 6;
             }
@@ -595,21 +633,21 @@ void app_handle_input(const Input *in) {
     } else {
         int x, w;
         hint_box(0, 3, &x, &w);
-        if (hit(in, x, HINT_Y, w, HINT_H)) shift_box(-1);
+        if (hit(in, x, HINT_Y, w, HINT_H)) shift_view(-1);
         hint_box(1, 3, &x, &w);
         if (hit(in, x, HINT_Y, w, HINT_H)) {
             open_menu();
             return;
         }
         hint_box(2, 3, &x, &w);
-        if (hit(in, x, HINT_Y, w, HINT_H)) shift_box(1);
+        if (hit(in, x, HINT_Y, w, HINT_H)) shift_view(1);
         if (in->down & BTN_A) request_fav();
         else if (hit(in, 16, 12, 40, 40)) request_fav();
         if (in->down & BTN_B) sound_play(SND_BACK);
     }
     if (g.live.box_count <= 0 && !g.fav_view) return;
-    if (in->down & BTN_L) shift_box(-1);
-    if (in->down & BTN_R) shift_box(1);
+    if (in->down & BTN_L) shift_view(-1);
+    if (in->down & BTN_R) shift_view(1);
     if (in->down & BTN_LEFT) move_cursor(-1, 0);
     if (in->down & BTN_RIGHT) move_cursor(1, 0);
     if (in->down & BTN_UP) move_cursor(0, -1);
@@ -702,6 +740,7 @@ static int reload(void) {
     g.live = scratch;
     if (g.box_index >= g.live.box_count) g.box_index = g.live.box_count > 0 ? g.live.box_count - 1 : 0;
     if (g.cursor < 0 || g.cursor > 29) g.cursor = 0;
+    clamp_fav_page();
     g.reachable = 1;
     g.screen = SCR_VIEW;
     if (g.save_warning) set_msg("Connected, but the address could not be saved.");
@@ -809,7 +848,10 @@ void app_run_job(void) {
             sound_play(SND_ERROR);
             return;
         }
-        if (g.fav_view) load_sprites();
+        if (g.fav_view) {
+            clamp_fav_page();
+            load_sprites();
+        }
         set_msg(g.pend_on ? "Marked as a favorite." : "Removed from favorites.");
         sound_play(SND_SELECT);
         return;
@@ -953,7 +995,7 @@ static void draw_slot(int slot) {
 
 static void draw_box_top(void) {
     const Box *box = (!g.fav_view && g.live.box_count > 0) ? &g.live.boxes[g.box_index] : NULL;
-    char title[48], meta[24];
+    char title[48], meta[40];
     const char *name = g.fav_view ? "Favorites" : (box && box->name[0] ? box->name : "Box");
     int tw, x, sx, sy;
     int filled = g.fav_view ? fav_count() : box_filled(g.box_index);
@@ -966,7 +1008,11 @@ static void draw_box_top(void) {
     draw_text(x, 6, tw > 220 ? 1 : 2, INK_STRONG, title);
     draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 10, 16, 9, WHITE);
     draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 6, 12, 1, INK_STRONG, ">");
-    if (g.fav_view) snprintf(meta, sizeof meta, "%d marked", filled);
+    if (g.fav_view) {
+        int pages = fav_pages();
+        if (pages > 1) snprintf(meta, sizeof meta, "%d marked  %d/%d", filled, g.fav_page + 1, pages);
+        else snprintf(meta, sizeof meta, "%d marked", filled);
+    }
     else snprintf(meta, sizeof meta, "%d of 30", filled);
     draw_text(392 - font_width_px(meta, 1), 30, 1, INK_SOFT, meta);
     if (!g.live.loaded) {
@@ -1024,7 +1070,11 @@ static void draw_summary(const Pkm *p) {
     draw_round(262, 14, 5, 5, 2, g.page == 1 ? ACCENT : TRACK);
     if (!p) {
         draw_text(20, 48, 2, INK_STRONG, g.fav_view && fav_count() == 0 ? "No favorites" : "Empty slot");
-        snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
+        if (g.fav_view && fav_count() > 0 && fav_pages() > 1)
+            snprintf(line, sizeof line, "Page %d of %d", g.fav_page + 1, fav_pages());
+        else if (g.fav_view && fav_count() > 0)
+            snprintf(line, sizeof line, "Favorite %d of %d", g.cursor + 1, fav_count());
+        else snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
         draw_text(20, 72, 1, INK_SOFT, line);
         if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Press A on a Pokemon.");
         return;
@@ -1260,6 +1310,7 @@ void app_probe(AppProbe *out) {
     out->page = g.page;
     out->menu_row = g.menu_row;
     out->fav_view = g.fav_view;
+    out->fav_page = g.fav_page;
     snprintf(out->host, sizeof out->host, "%s", g.host);
     snprintf(out->message, sizeof out->message, "%s", g.message);
     if (g.live.box_count > 0) snprintf(out->box0, sizeof out->box0, "%s", g.live.boxes[0].name);
@@ -1279,6 +1330,10 @@ void app_probe(AppProbe *out) {
         out->slot_nicknamed = p->nicknamed;
         out->favorite = p->favorite;
         show_name(p, out->shown, (int)sizeof out->shown);
+        if (p->type_count > 0) {
+            const char *tn = type_name(p->types[0]);
+            if (tn) snprintf(out->slot_type, sizeof out->slot_type, "%s", tn);
+        }
         snprintf(out->ot, sizeof out->ot, "%s", p->ot);
     } else out->slot_species = -1;
     sp = (g.cursor >= 0 && g.cursor < 30) ? &g.sprites[g.cursor] : NULL;

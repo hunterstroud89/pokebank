@@ -35,7 +35,7 @@ static int parser_ok(void) {
         "{\"id\":\"5\",\"type\":0,\"name\":\"Other\",\"order\":4,\"bankId\":null}]";
     const char *pkm =
         "[{\"boxId\":11,\"boxSlot\":0,\"species\":1,\"nickname\":\"Bud\",\"isNicknamed\":false,"
-        "\"eVs\":[1,2,3,4,5,6],\"iVs\":[9,8,7,6,5,4],\"ribbons\":{\"a\":true},\"moves\":[1,2]},"
+        "\"types\":[0,12,4],\"eVs\":[1,2,3,4,5,6],\"iVs\":[9,8,7,6,5,4],\"ribbons\":{\"a\":true},\"moves\":[1,2]},"
         "{\"boxId\":\"5\",\"boxSlot\":3,\"species\":25},"
         "{\"boxId\":99,\"boxSlot\":0,\"species\":150}]";
     int ok = 1;
@@ -59,8 +59,10 @@ static int parser_ok(void) {
         fprintf(stderr, "parser pkm: %s\n", err);
         ok = 0;
     } else if (ok && (m->pkm_count != 2 || m->pkm[0].ivs[0] != 9 || m->pkm[0].ivs[1] != 8 ||
-                      m->pkm[0].nicknamed || strcmp(m->pkm[0].nickname, "Bud") != 0)) {
-        fprintf(stderr, "parser pkm count=%d iv0=%d\n", m->pkm_count, m->pkm[0].ivs[0]);
+                      m->pkm[0].nicknamed || strcmp(m->pkm[0].nickname, "Bud") != 0 ||
+                      m->pkm[0].type_count != 2 || m->pkm[0].types[0] != 11 || m->pkm[0].types[1] != 3)) {
+        fprintf(stderr, "parser pkm count=%d iv0=%d types=%d/%d\n", m->pkm_count, m->pkm[0].ivs[0],
+                m->pkm[0].type_count, m->pkm[0].types[0]);
         ok = 0;
     }
     if (ok && model_parse_banks(m, "[] trailing", 11, err, (int)sizeof err)) {
@@ -150,11 +152,12 @@ int main(int argc, char **argv) {
     app_run_job();
     app_probe(&p);
     expect(p.reachable == 1, "server is reachable");
-    expect(p.boxes == 2 && p.pkm == 4, "home boxes and pokemon count");
+    expect(p.boxes == 2 && p.pkm == 35, "home boxes and pokemon count");
     expect(strcmp(p.box0, "Breeding") == 0 && strcmp(p.box1, "Favorites") == 0, "boxes sorted by order");
     expect(p.box_index == 0 && p.cursor == 0 && p.slot_species == 1, "first slot is Bulbasaur");
     expect(!p.slot_shiny && p.slot_level == 5 && p.slot_nature == 0 && p.slot_version == 24, "Bulbasaur details");
     expect(p.slot_iv0 == 15 && !p.slot_nicknamed && strcmp(p.shown, "Bulbasaur") == 0, "nickname flag and species name");
+    expect(strcmp(p.slot_type, "Grass") == 0, "Bulbasaur type is Grass");
     expect(strcmp(p.ot, "Ken") == 0 && !p.has_mewtwo, "OT and excluded mirror pokemon");
     expect(p.sprite_ready && p.sprite_corner_a == 0 && p.sprite_opaque > 50, "Bulbasaur sprite decoded with alpha");
     expect(p.sprite_g > p.sprite_r && p.sprite_g > p.sprite_b, "Bulbasaur sprite is green");
@@ -204,6 +207,30 @@ int main(int argc, char **argv) {
     app_run_job();
     app_probe(&p);
     expect(p.favorite == 0, "favorite toggles off");
+    tap(BTN_START);
+    tap(BTN_DOWN);
+    tap(BTN_DOWN);
+    tap(BTN_A);
+    expect(app_job() != 0, "favorites loads its page");
+    app_run_job();
+    app_probe(&p);
+    expect(p.screen == SCR_VIEW && p.fav_view == 1 && p.fav_page == 0 && p.slot_species == 200,
+           "favorites opens on the first page");
+    tap(BTN_R);
+    expect(app_job() != 0, "next favorites page loads sprites");
+    app_run_job();
+    app_probe(&p);
+    expect(p.fav_page == 1 && p.cursor == 0 && p.slot_species == 230, "R reaches favorites past the first 30");
+    tap(BTN_L);
+    app_run_job();
+    app_probe(&p);
+    expect(p.fav_page == 0 && p.slot_species == 200, "L returns to the first favorites page");
+    tap(BTN_START);
+    tap(BTN_A);
+    expect(app_job() != 0, "boxes reloads the grid");
+    app_run_job();
+    app_probe(&p);
+    expect(p.fav_view == 0 && p.cursor == 0 && p.slot_species == 133, "Boxes leaves favorites");
     tap(BTN_X);
     app_probe(&p);
     expect(p.page == 1, "X opens the stats page");

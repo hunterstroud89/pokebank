@@ -322,7 +322,8 @@ static int type_elem(Json *j, int index, void *ud) {
     int fl = 0, ov = 0;
     (void)index;
     if (json_number(j, &v, &fl, &ov) == 1 && !fl && !ov) {
-        if (p->type_count < 2) p->types[p->type_count++] = (int)v;
+        /* PKVault uses PokeAPI ids (Normal = 1). Names and TYPES are PKHeX ids (Normal = 0). */
+        if (v > 0 && p->type_count < 2) p->types[p->type_count++] = (int)v - 1;
         return 1;
     }
     if (!j->err[0]) snprintf(j->err, sizeof j->err, "expected integer");

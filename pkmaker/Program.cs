@@ -627,24 +627,11 @@ app.MapGet("/export-save", (string save, int box, int slot) =>
 });
 
 // Box metadata PokéBank keeps beside PKVault (wallpapers/colours). PKVault boxes only have name/order/slots.
+// Favorite marks live in the same file under "favorites". PUT /meta keeps the server's list, because the
+// web UI caches the whole document and would otherwise write a stale copy over a 3DS toggle.
 var metaDir = Environment.GetEnvironmentVariable("META_DIR") ?? "/data/meta";
 Directory.CreateDirectory(metaDir);
 var metaFile = Path.Combine(metaDir, "pokebank-meta.json");
-app.MapGet("/meta", () => Results.Content(File.Exists(metaFile) ? File.ReadAllText(metaFile) : "{}", "application/json"));
-app.MapPut("/meta", async (HttpRequest req) =>
-{
-    using var sr = new StreamReader(req.Body);
-    var text = await sr.ReadToEndAsync();
-    if (text.Length > 256 * 1024) return Results.BadRequest(new { error = "meta too large" });
-    try { JsonDocument.Parse(text); } catch { return Results.BadRequest(new { error = "invalid JSON" }); }
-    var tmp = metaFile + ".tmp";
-    await File.WriteAllTextAsync(tmp, text);
-    File.Move(tmp, metaFile, true);
-    return Results.Ok(new { saved = true });
-});
-
-// Favorite marks for the 3DS client. Stored in the same meta file as wallpapers,
-// under "favorites", so a toggle cannot wipe box colours.
 var metaGate = new object();
 static string? MetaString(JsonNode? node) =>
     node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
@@ -660,6 +647,30 @@ void WriteMeta(JsonObject obj)
     File.WriteAllText(tmp, obj.ToJsonString());
     File.Move(tmp, metaFile, true);
 }
+app.MapGet("/meta", () =>
+{
+    JsonObject meta;
+    lock (metaGate) meta = ReadMeta();
+    return Results.Content(meta.ToJsonString(), "application/json");
+});
+app.MapPut("/meta", async (HttpRequest req) =>
+{
+    using var sr = new StreamReader(req.Body);
+    var text = await sr.ReadToEndAsync();
+    if (text.Length > 256 * 1024) return Results.BadRequest(new { error = "meta too large" });
+    JsonNode? parsed;
+    try { parsed = JsonNode.Parse(text); }
+    catch { return Results.BadRequest(new { error = "invalid JSON" }); }
+    if (parsed is not JsonObject incoming) return Results.BadRequest(new { error = "meta must be an object" });
+    lock (metaGate)
+    {
+        var current = ReadMeta();
+        if (current["favorites"] != null) incoming["favorites"] = current["favorites"]!.DeepClone();
+        else incoming.Remove("favorites");
+        WriteMeta(incoming);
+    }
+    return Results.Ok(new { saved = true });
+});
 app.MapGet("/favorites", () =>
 {
     JsonObject meta;

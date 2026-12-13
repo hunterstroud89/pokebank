@@ -66,10 +66,12 @@ typedef struct AppProbe {
     int favorite;
     int menu_row;
     int fav_view;
+    int fav_page;
     char box0[40];
     char box1[40];
     char host[96];
     char shown[40];
+    char slot_type[16];
     char ot[24];
     char message[160];
 } AppProbe;

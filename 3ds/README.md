@@ -24,8 +24,8 @@ The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELE
 
 | Input | Action |
 | --- | --- |
-| D-pad | Move the cursor on the top-screen box. From the left edge, Left opens the previous box. From the right edge, Right opens the next box. |
-| L / R | Previous / next box. The sprite row reloads. Touch **Prev** and **Next** do the same. |
+| D-pad | Move the cursor on the top-screen box. From the left edge, Left opens the previous box. From the right edge, Right opens the next box. In Favorites those edges turn the page. |
+| L / R | Previous / next box. In Favorites, the same buttons turn the page when more than 30 are marked. The sprite row reloads. Touch **Prev** and **Next** do the same. |
 | X | Flip the summary card between the info page and the IV/EV page. The corner tab is also a touch button, and its label names the other page. |
 | Y | Pick up the selected Pokémon. While it is held, **A** drops it (or swaps if the slot is full) and **B** cancels. The right corner tab does the same as Y. |
 | A | On a box, toggle that Pokémon as a favorite. Touch the portrait to do the same. On the first run, A types the server address. |
@@ -52,9 +52,9 @@ A favorite is stored by pkmaker, not by PKVault (PKVault has no favorite field):
 - `GET /api/maker/favorites` returns `{ "ids": ["..."] }`
 - `PUT /api/maker/favorites` with `{ "id": "...", "on": true }` or `"on": false`
 
-The ids are kept in the existing meta file under `favorites`, next to box wallpapers, so a toggle does not erase them. nginx already forwards `/api/maker/` to pkmaker. Rebuild and restart the pkmaker container on Zima so this route exists. Until then, moves still work and a favorite toggle shows the HTTP error.
+The ids are kept in the existing meta file under `favorites`, next to box wallpapers. `PUT /api/maker/meta` keeps that list when the web UI saves a wallpaper, so an open browser cannot erase a mark made on the 3DS. nginx already forwards `/api/maker/` to pkmaker. Rebuild and restart the pkmaker container on Zima so this route exists. Until then, moves still work and a favorite toggle shows the HTTP error.
 
-The menu's **Favorites** entry shows only marked Pokémon. **Boxes** returns to the normal grid. **Pokédex** lists species that are actually in the bank.
+The menu's **Favorites** entry shows only marked Pokémon, 30 at a time. L and R turn the page when there are more. **Boxes** returns to the normal grid. **Pokédex** lists species that are actually in the bank.
 
 ## Sprites
 

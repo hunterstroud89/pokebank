@@ -100,7 +100,7 @@ def pokemon():
         }
         base.update(kw)
         return base
-    return [
+    mons = [
         mon(id="a", boxId=11, boxSlot=0, species=1, nickname="Bud", level=5, nature=0,
             gender=0, ability=65, iVs=[15, 15, 15, 15, 15, 15], version=24, generation=6),
         mon(id="b", boxId=10, boxSlot=2, species=25, nickname="Spark", isNicknamed=True, level=50,
@@ -113,6 +113,13 @@ def pokemon():
         mon(id="e", boxId=90, boxSlot=0, species=150, level=70, nature=13, version=24, gender=2,
             iVs=[31, 31, 31, 31, 31, 31]),
     ]
+    # 31 marked Pokémon so the favorites grid has a second page. Slots 0 and 4 in
+    # box 11, and slots 2 and 29 in box 10, stay as the named sample Pokémon.
+    placements = [(11, slot) for slot in (1, 2, 3)]
+    placements += [(10, slot) for slot in range(30) if slot not in (2, 29)]
+    for i, (box_id, slot) in enumerate(placements[:31]):
+        mons.append(mon(id=f"f{i:02d}", boxId=box_id, boxSlot=slot, species=200 + i, level=1))
+    return mons
 
 
 def names():
@@ -135,7 +142,7 @@ def names():
     }
 
 
-STATE = {"pokemon": pokemon(), "favorites": []}
+STATE = {"pokemon": pokemon(), "favorites": [f"f{i:02d}" for i in range(31)]}
 ROUTES = {
     "/api/vault/storage/main/bank": banks,
     "/api/vault/storage/box": boxes,
