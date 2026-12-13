@@ -421,3 +421,6 @@ body.tdrag{touch-action:none;overscroll-behavior:none}
   object-fit:fill;image-rendering:pixelated}
 .drag-ghost{overflow:visible}
 .drag-ghost img.sprfit{transform:none}
+
+/* lag fix: show straight away that a Pokémon is being pressed, before the long-press drag starts */
+#grid .slot.pressing{outline:3px solid #ffd23f;outline-offset:-3px;transform:scale(.94);transition:transform .12s ease}
