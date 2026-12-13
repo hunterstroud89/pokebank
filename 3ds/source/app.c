@@ -1,6 +1,11 @@
 /* PokéBank 3DS client.
  * Copyright (C) 2026 the PokéBank contributors.
  * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Top screen is the box. Bottom screen is the summary card from the v4 mockup.
+ * Move uses PKVault PUT /api/vault/storage/move/pkm and POST .../action/save.
+ * Favorites use pkmaker PUT /api/maker/favorites.
+ * Button bodies, the cursor ring, and the chimes follow 3dsDL (GPL-3.0-or-later).
  */
 #include "app.h"
 
@@ -9,33 +14,47 @@
 #include "font.h"
 #include "http.h"
 #include "model.h"
+#include "sound.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define COL_TOP PK_RGBA(8, 36, 42, 255)
-#define COL_BOT PK_RGBA(14, 122, 116, 255)
-#define COL_SLOT PK_RGBA(232, 248, 246, 255)
-#define COL_EMPTY PK_RGBA(255, 255, 255, 46)
-#define COL_GOLD PK_RGBA(244, 196, 48, 255)
-#define COL_TEXT PK_RGBA(255, 255, 255, 255)
-#define COL_DIM PK_RGBA(214, 236, 234, 255)
-#define COL_DARK PK_RGBA(12, 48, 52, 255)
-#define COL_ERR PK_RGBA(255, 196, 160, 255)
-#define COL_OK PK_RGBA(186, 245, 214, 255)
-#define COL_PANEL PK_RGBA(6, 58, 62, 230)
+#define INK PK_RGBA(0x2C, 0x45, 0x58, 255)
+#define INK_STRONG PK_RGBA(0x1B, 0x31, 0x44, 255)
+#define INK_BUTTON PK_RGBA(0x1E, 0x4A, 0x5C, 255)
+#define INK_SOFT PK_RGBA(0x6E, 0x87, 0x96, 255)
+#define ACCENT PK_RGBA(0x14, 0x98, 0xB0, 255)
+#define FOCUS PK_RGBA(20, 200, 192, 255)
+#define WHITE PK_RGBA(255, 255, 255, 255)
+#define TOP_A PK_RGBA(0xD4, 0xF3, 0xF6, 255)
+#define TOP_B PK_RGBA(0xF7, 0xFB, 0xFC, 255)
+#define BOT_A PK_RGBA(0xD0, 0xF0, 0xF6, 255)
+#define BOT_B PK_RGBA(0xF7, 0xFC, 0xFD, 255)
+#define SLOT_EMPTY PK_RGBA(0xE7, 0xF3, 0xF6, 255)
+#define TRACK PK_RGBA(0xE3, 0xEE, 0xF2, 255)
+#define IV_BAR PK_RGBA(0x14, 0xC8, 0xC0, 255)
+#define EV_BAR PK_RGBA(0x2B, 0x7F, 0xD4, 255)
+#define GOLD PK_RGBA(224, 160, 32, 255)
+#define COL_ERR PK_RGBA(176, 64, 48, 255)
+#define TAB_COL PK_RGBA(20, 150, 196, 255)
+#define SHADOW PK_RGBA(26, 74, 92, 40)
 
-#define GRID_X 12
-#define GRID_Y 20
-#define SLOT_W 46
-#define SLOT_H 36
-#define SLOT_GAP 4
+#define SLOT_W 60
+#define SLOT_H 34
+#define GAP_X 6
+#define GAP_Y 4
+#define GRID_Y0 48
+#define HINT_Y 166
+#define HINT_H 26
+#define TAB_Y 208
+#define TAB_H 32
+#define TAB_W 126
 #define JSON_MAX (6 * 1024 * 1024)
 #define PNG_MAX (512 * 1024)
 #define JSON_MS 12000
 #define PNG_MS 2500
 
-enum { JOB_NONE = 0, JOB_ALL = 1, JOB_SPRITES = 2 };
+enum { JOB_NONE = 0, JOB_ALL = 1, JOB_SPRITES = 2, JOB_MOVE = 3, JOB_FAV = 4 };
 
 static const char *NATURES[25] = {
     "Hardy", "Lonely", "Brave", "Adamant", "Naughty",
@@ -43,6 +62,11 @@ static const char *NATURES[25] = {
     "Timid", "Hasty", "Serious", "Jolly", "Naive",
     "Modest", "Mild", "Quiet", "Bashful", "Rash",
     "Calm", "Gentle", "Sassy", "Careful", "Quirky"
+};
+
+static const char *TYPES[18] = {
+    "Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel",
+    "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark", "Fairy"
 };
 
 static const struct { int id; const char *name; } GAMES[] = {
@@ -58,13 +82,20 @@ static const struct { int id; const char *name; } GAMES[] = {
     {50, "Scarlet"}, {51, "Violet"}, {52, "Legends: Z-A"}
 };
 
+static const char *STAT_LBL[6] = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
+
 static struct {
     Model live;
     Sprite sprites[30];
+    Sprite held;
     char host[96];
     char message[160];
+    char hold_id[ID_W];
+    char pend_id[ID_W];
+    char pend_box[ID_W];
     int screen;
     int back_screen;
+    int menu_back;
     int box_index;
     int cursor;
     int reachable;
@@ -75,6 +106,17 @@ static struct {
     int sprite_note;
     int save_warning;
     int settings_row;
+    int menu_row;
+    int holding;
+    int hold_box;
+    int hold_slot;
+    int pend_slot;
+    int pend_on;
+    int page;
+    int fav_view;
+    int dex_row;
+    int dex_n;
+    int dex_ids[160];
 } g;
 
 static void set_msg(const char *s) {
@@ -128,35 +170,48 @@ static int normalize_host(const char *in, char *out, int outlen, char *err, int 
             return 0;
         }
     }
-    char *colon = strchr(tmp, ':');
-    if (colon) {
-        if (strchr(colon + 1, ':')) {
-            snprintf(err, (size_t)errlen, "Enter host:port. IPv6 is not supported.");
-            return 0;
-        }
-        if (colon == tmp || colon[1] == 0) {
-            snprintf(err, (size_t)errlen, "Enter host:port.");
-            return 0;
-        }
-        int port = 0;
-        for (char *p = colon + 1; *p; p++) {
-            if (*p < '0' || *p > '9') {
-                snprintf(err, (size_t)errlen, "The port must be a number.");
+    {
+        char *colon = strchr(tmp, ':');
+        if (colon) {
+            if (strchr(colon + 1, ':')) {
+                snprintf(err, (size_t)errlen, "Enter host:port. IPv6 is not supported.");
                 return 0;
             }
-            port = port * 10 + (*p - '0');
-            if (port > 65535) {
+            if (colon == tmp || colon[1] == 0) {
+                snprintf(err, (size_t)errlen, "Enter host:port.");
+                return 0;
+            }
+            int port = 0;
+            for (char *p = colon + 1; *p; p++) {
+                if (*p < '0' || *p > '9') {
+                    snprintf(err, (size_t)errlen, "The port must be a number.");
+                    return 0;
+                }
+                port = port * 10 + (*p - '0');
+                if (port > 65535) {
+                    snprintf(err, (size_t)errlen, "The port must be 1 to 65535.");
+                    return 0;
+                }
+            }
+            if (port < 1) {
                 snprintf(err, (size_t)errlen, "The port must be 1 to 65535.");
                 return 0;
             }
         }
-        if (port < 1) {
-            snprintf(err, (size_t)errlen, "The port must be 1 to 65535.");
-            return 0;
-        }
     }
     snprintf(out, (size_t)outlen, "%s", tmp);
     if (err && errlen > 0) err[0] = 0;
+    return 1;
+}
+
+static int safe_id(const char *s) {
+    int n = 0;
+    if (!s || !s[0]) return 0;
+    for (; s[n]; n++) {
+        char c = s[n];
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+        if (!ok || n >= 40) return 0;
+    }
     return 1;
 }
 
@@ -168,10 +223,12 @@ static void release_sprites(void) {
 
 void app_boot(void) {
     char raw[96], norm[96], err[120];
+    sprite_clear(&g.held);
     release_sprites();
     memset(&g, 0, sizeof g);
     g.sprite_box = -1;
     g.back_screen = SCR_VIEW;
+    g.menu_back = SCR_VIEW;
     if (config_load(raw, (int)sizeof raw) && normalize_host(raw, norm, (int)sizeof norm, err, (int)sizeof err)) {
         snprintf(g.host, sizeof g.host, "%s", norm);
         g.screen = SCR_VIEW;
@@ -183,6 +240,7 @@ void app_boot(void) {
 }
 
 void app_shutdown(void) {
+    sprite_clear(&g.held);
     release_sprites();
 }
 
@@ -215,100 +273,347 @@ void app_submit_host(const char *raw) {
     snprintf(g.host, sizeof g.host, "%s", norm);
     g.box_index = 0;
     g.cursor = 0;
+    g.holding = 0;
+    g.fav_view = 0;
+    sprite_clear(&g.held);
     g.screen = SCR_VIEW;
     g.job = JOB_ALL;
     g.message[0] = 0;
 }
 
 static void open_settings(void) {
-    g.back_screen = g.screen == SCR_SETTINGS || g.screen == SCR_TRANSFER ? g.back_screen : g.screen;
+    g.back_screen = (g.screen == SCR_SETTINGS || g.screen == SCR_TRANSFER) ? g.back_screen : g.screen;
     g.screen = SCR_SETTINGS;
     g.settings_row = 0;
 }
 
+static void open_menu(void) {
+    if (g.screen == SCR_MENU) return;
+    g.menu_back = g.screen;
+    g.menu_row = 0;
+    g.screen = SCR_MENU;
+    sound_play(SND_SELECT);
+}
+
+static int fav_count(void) {
+    int n = 0;
+    for (int i = 0; i < g.live.pkm_count; i++) if (g.live.pkm[i].favorite) n++;
+    return n;
+}
+
+static const Pkm *fav_at(int slot) {
+    int n = 0;
+    if (slot < 0) return NULL;
+    for (int i = 0; i < g.live.pkm_count; i++) {
+        if (!g.live.pkm[i].favorite) continue;
+        if (n == slot) return &g.live.pkm[i];
+        n++;
+    }
+    return NULL;
+}
+
+static const Pkm *shown(int slot) {
+    if (g.fav_view) return fav_at(slot);
+    return model_slot(&g.live, g.box_index, slot);
+}
+
 static void shift_box(int dir) {
     int n = g.live.box_count;
-    if (n <= 0) return;
+    if (g.fav_view || n <= 0) return;
     g.box_index = (g.box_index + dir + n) % n;
-    if (g.sprite_box != g.box_index && g.job != JOB_ALL) g.job = JOB_SPRITES;
+    if (g.sprite_box != g.box_index && g.job != JOB_ALL && g.job != JOB_MOVE && g.job != JOB_FAV) g.job = JOB_SPRITES;
+    sound_play(SND_MOVE);
 }
 
 static void slot_xy(int slot, int *x, int *y) {
-    *x = GRID_X + (slot % 6) * (SLOT_W + SLOT_GAP);
-    *y = GRID_Y + (slot / 6) * (SLOT_H + SLOT_GAP);
+    int grid = 6 * SLOT_W + 5 * GAP_X;
+    int x0 = (400 - grid) / 2;
+    *x = x0 + (slot % 6) * (SLOT_W + GAP_X);
+    *y = GRID_Y0 + (slot / 6) * (SLOT_H + GAP_Y);
+}
+
+static void hint_box(int index, int count, int *x, int *w) {
+    int gap = 6;
+    int bw = (320 - 16 - gap * (count - 1)) / count;
+    *w = bw;
+    *x = 8 + index * (bw + gap);
+}
+
+static int hit(const Input *in, int x, int y, int w, int h) {
+    return in->touch && in->tx >= x && in->ty >= y && in->tx < x + w && in->ty < y + h;
+}
+
+static void cancel_hold(void) {
+    if (!g.holding) return;
+    g.holding = 0;
+    sprite_clear(&g.held);
+    sound_play(SND_BACK);
+}
+
+static void begin_move(void) {
+    const Pkm *p;
+    if (g.fav_view) {
+        set_msg("Open Boxes to move a Pokemon.");
+        sound_play(SND_ERROR);
+        return;
+    }
+    p = shown(g.cursor);
+    if (!p || !safe_id(p->id)) {
+        set_msg(p ? "This Pokemon has no id, so it cannot be moved." : "That slot is empty.");
+        sound_play(SND_ERROR);
+        return;
+    }
+    g.holding = 1;
+    g.hold_box = g.box_index;
+    g.hold_slot = g.cursor;
+    snprintf(g.hold_id, sizeof g.hold_id, "%s", p->id);
+    sprite_clear(&g.held);
+    if (g.cursor >= 0 && g.cursor < 30) sprite_clone(&g.held, &g.sprites[g.cursor]);
+    g.message[0] = 0;
+    sound_play(SND_SELECT);
+}
+
+static void request_drop(void) {
+    const Box *box;
+    if (!g.holding) return;
+    if (g.fav_view || g.box_index < 0 || g.box_index >= g.live.box_count) {
+        set_msg("Open a box before dropping.");
+        sound_play(SND_ERROR);
+        return;
+    }
+    if (g.hold_box == g.box_index && g.hold_slot == g.cursor) {
+        cancel_hold();
+        set_msg("Put back.");
+        return;
+    }
+    box = &g.live.boxes[g.box_index];
+    if (!safe_id(g.hold_id) || !safe_id(box->id)) {
+        set_msg("That box cannot be written.");
+        sound_play(SND_ERROR);
+        return;
+    }
+    snprintf(g.pend_id, sizeof g.pend_id, "%s", g.hold_id);
+    snprintf(g.pend_box, sizeof g.pend_box, "%s", box->id);
+    g.pend_slot = g.cursor;
+    g.job = JOB_MOVE;
+}
+
+static void request_fav(void) {
+    const Pkm *p = shown(g.cursor);
+    if (g.holding) {
+        request_drop();
+        return;
+    }
+    if (!p || !safe_id(p->id)) {
+        set_msg(p ? "This Pokemon has no id." : "That slot is empty.");
+        sound_play(SND_ERROR);
+        return;
+    }
+    snprintf(g.pend_id, sizeof g.pend_id, "%s", p->id);
+    g.pend_on = !p->favorite;
+    g.job = JOB_FAV;
 }
 
 static void activate_setting(int row) {
     g.settings_row = row;
     if (row == 0) g.kbd_pending = 1;
     else if (row == 1) g.screen = SCR_TRANSFER;
+    else if (row == 2) g.quit = 1;
     else g.screen = g.back_screen;
+    sound_play(row == 3 ? SND_BACK : SND_SELECT);
+}
+
+static void build_dex(void) {
+    g.dex_n = 0;
+    g.dex_row = 0;
+    for (int i = 0; i < g.live.pkm_count; i++) {
+        int sp = g.live.pkm[i].species;
+        int seen = 0;
+        if (sp <= 0) continue;
+        for (int k = 0; k < g.dex_n; k++) if (g.dex_ids[k] == sp) seen = 1;
+        if (seen || g.dex_n >= (int)(sizeof g.dex_ids / sizeof g.dex_ids[0])) continue;
+        g.dex_ids[g.dex_n++] = sp;
+    }
+    for (int i = 1; i < g.dex_n; i++) {
+        int key = g.dex_ids[i];
+        int j = i - 1;
+        while (j >= 0 && g.dex_ids[j] > key) {
+            g.dex_ids[j + 1] = g.dex_ids[j];
+            j--;
+        }
+        g.dex_ids[j + 1] = key;
+    }
+}
+
+static void activate_menu(int row) {
+    g.menu_row = row;
+    if (row == 0) {
+        g.fav_view = 0;
+        g.screen = SCR_VIEW;
+        if (g.live.loaded) g.job = JOB_SPRITES;
+        sound_play(SND_SELECT);
+    } else if (row == 1) {
+        build_dex();
+        g.screen = SCR_DEX;
+        sound_play(SND_SELECT);
+    } else if (row == 2) {
+        g.fav_view = 1;
+        g.cursor = 0;
+        g.screen = SCR_VIEW;
+        if (g.live.loaded) g.job = JOB_SPRITES;
+        sound_play(SND_SELECT);
+    } else {
+        open_settings();
+        sound_play(SND_SELECT);
+    }
+}
+
+static void move_cursor(int dirx, int diry) {
+    int col = g.cursor % 6;
+    int row = g.cursor / 6;
+    if (dirx < 0) {
+        if (col == 0) {
+            if (!g.fav_view) {
+                shift_box(-1);
+                g.cursor = row * 6 + 5;
+            }
+        } else {
+            g.cursor--;
+            sound_play(SND_MOVE);
+        }
+    } else if (dirx > 0) {
+        if (col == 5) {
+            if (!g.fav_view) {
+                shift_box(1);
+                g.cursor = row * 6;
+            }
+        } else {
+            g.cursor++;
+            sound_play(SND_MOVE);
+        }
+    } else if (diry < 0 && row > 0) {
+        g.cursor -= 6;
+        sound_play(SND_MOVE);
+    } else if (diry > 0 && row < 4) {
+        g.cursor += 6;
+        sound_play(SND_MOVE);
+    }
 }
 
 void app_handle_input(const Input *in) {
     if (!in) return;
-    if (in->down & BTN_START) {
-        g.quit = 1;
-        return;
-    }
     if (g.screen == SCR_SETUP) {
         if (in->down & BTN_A) g.kbd_pending = 1;
+        if (in->down & BTN_START) g.quit = 1;
         return;
     }
     if (g.screen == SCR_TRANSFER) {
-        if (in->down & (BTN_B | BTN_A)) g.screen = SCR_SETTINGS;
+        if (in->down & (BTN_B | BTN_A)) {
+            g.screen = SCR_SETTINGS;
+            sound_play(SND_BACK);
+        }
+        return;
+    }
+    if (g.screen == SCR_DEX) {
+        if ((in->down & BTN_UP) && g.dex_row > 0) g.dex_row--;
+        if ((in->down & BTN_DOWN) && g.dex_row + 1 < g.dex_n) g.dex_row++;
+        if (in->down & BTN_B) {
+            g.screen = SCR_MENU;
+            sound_play(SND_BACK);
+        }
+        return;
+    }
+    if (g.screen == SCR_MENU) {
+        if ((in->down & BTN_UP) && g.menu_row > 0) g.menu_row--;
+        if ((in->down & BTN_DOWN) && g.menu_row < 3) g.menu_row++;
+        if (in->down & BTN_A) activate_menu(g.menu_row);
+        if (in->down & (BTN_B | BTN_START)) {
+            g.screen = g.menu_back == SCR_MENU ? SCR_VIEW : g.menu_back;
+            sound_play(SND_BACK);
+        }
+        if (in->touch) {
+            for (int i = 0; i < 4; i++) {
+                if (hit(in, 12, 36 + i * 44, 296, 38)) activate_menu(i);
+            }
+        }
         return;
     }
     if (g.screen == SCR_SETTINGS) {
-        if (in->down & BTN_UP) {
-            if (g.settings_row > 0) g.settings_row--;
-        }
-        if (in->down & BTN_DOWN) {
-            if (g.settings_row < 2) g.settings_row++;
-        }
+        if ((in->down & BTN_UP) && g.settings_row > 0) g.settings_row--;
+        if ((in->down & BTN_DOWN) && g.settings_row < 3) g.settings_row++;
         if (in->down & BTN_A) activate_setting(g.settings_row);
-        if (in->down & BTN_B) g.screen = g.back_screen;
+        if (in->down & (BTN_B | BTN_SELECT)) {
+            g.screen = g.back_screen;
+            sound_play(SND_BACK);
+        }
         if (in->touch) {
-            for (int i = 0; i < 3; i++) {
-                int y = 28 + i * 44;
-                if (in->ty >= y && in->ty < y + 36 && in->tx >= 8 && in->tx < 312) activate_setting(i);
+            for (int i = 0; i < 4; i++) {
+                if (hit(in, 8, 28 + i * 44, 304, 36)) activate_setting(i);
             }
         }
         if ((in->down & BTN_Y) && g.host[0]) g.job = JOB_ALL;
         return;
     }
-    if ((in->down & BTN_Y) && g.host[0]) g.job = JOB_ALL;
-    if ((in->down & BTN_X) && g.host[0]) open_settings();
     if (g.screen == SCR_ERROR) {
-        if ((in->down & BTN_A) && g.host[0]) g.job = JOB_ALL;
+        if ((in->down & (BTN_A | BTN_Y)) && g.host[0]) g.job = JOB_ALL;
+        if (in->down & BTN_SELECT) open_settings();
+        if (in->down & BTN_START) open_menu();
         return;
     }
-    if (g.screen != SCR_VIEW || g.live.box_count <= 0) return;
-    int col = g.cursor % 6;
-    int row = g.cursor / 6;
+    if (g.screen != SCR_VIEW) return;
+    if (in->down & BTN_START) {
+        open_menu();
+        return;
+    }
+    if ((in->down & BTN_SELECT) || hit(in, 286, 6, 28, 28)) {
+        open_settings();
+        sound_play(SND_SELECT);
+        return;
+    }
+    if ((in->down & BTN_X) || hit(in, 0, TAB_Y, TAB_W, TAB_H)) {
+        g.page ^= 1;
+        sound_play(SND_SELECT);
+        return;
+    }
+    if ((in->down & BTN_Y) || hit(in, 320 - TAB_W, TAB_Y, TAB_W, TAB_H)) {
+        if (!g.holding) begin_move();
+        return;
+    }
+    if (g.holding) {
+        int x, w;
+        hint_box(0, 2, &x, &w);
+        if ((in->down & BTN_A) || hit(in, x, HINT_Y, w, HINT_H)) {
+            request_drop();
+            return;
+        }
+        hint_box(1, 2, &x, &w);
+        if ((in->down & BTN_B) || hit(in, x, HINT_Y, w, HINT_H)) {
+            cancel_hold();
+            set_msg("Cancelled.");
+            return;
+        }
+    } else {
+        int x, w;
+        hint_box(0, 3, &x, &w);
+        if (hit(in, x, HINT_Y, w, HINT_H)) shift_box(-1);
+        hint_box(1, 3, &x, &w);
+        if (hit(in, x, HINT_Y, w, HINT_H)) {
+            open_menu();
+            return;
+        }
+        hint_box(2, 3, &x, &w);
+        if (hit(in, x, HINT_Y, w, HINT_H)) shift_box(1);
+        if (in->down & BTN_A) request_fav();
+        else if (hit(in, 16, 12, 40, 40)) request_fav();
+        if (in->down & BTN_B) sound_play(SND_BACK);
+    }
+    if (g.live.box_count <= 0 && !g.fav_view) return;
     if (in->down & BTN_L) shift_box(-1);
     if (in->down & BTN_R) shift_box(1);
-    if (in->down & BTN_LEFT) {
-        if (col == 0) {
-            shift_box(-1);
-            g.cursor = row * 6 + 5;
-        } else g.cursor--;
-    }
-    if (in->down & BTN_RIGHT) {
-        if (col == 5) {
-            shift_box(1);
-            g.cursor = row * 6;
-        } else g.cursor++;
-    }
-    if ((in->down & BTN_UP) && row > 0) g.cursor -= 6;
-    if ((in->down & BTN_DOWN) && row < 4) g.cursor += 6;
-    if (in->touch) {
-        for (int slot = 0; slot < 30; slot++) {
-            int x, y;
-            slot_xy(slot, &x, &y);
-            if (in->tx >= x && in->tx < x + SLOT_W && in->ty >= y && in->ty < y + SLOT_H) g.cursor = slot;
-        }
-    }
+    if (in->down & BTN_LEFT) move_cursor(-1, 0);
+    if (in->down & BTN_RIGHT) move_cursor(1, 0);
+    if (in->down & BTN_UP) move_cursor(0, -1);
+    if (in->down & BTN_DOWN) move_cursor(0, 1);
 }
 
 static int fetch_doc(const char *path, const char *what, HttpResponse *r, char *err, int errlen) {
@@ -327,6 +632,26 @@ static int fetch_doc(const char *path, const char *what, HttpResponse *r, char *
         snprintf(err, (size_t)errlen, "The server sent an empty %s response.", what);
         return 0;
     }
+    return 1;
+}
+
+static int write_json(const char *method, const char *path, const char *json, char *err, int errlen) {
+    HttpResponse r;
+    char url[256];
+    memset(&r, 0, sizeof r);
+    snprintf(url, sizeof url, "http://%s%s", g.host, path);
+    http_call(method, url, json, JSON_MS, 64 * 1024, &r);
+    if (r.transport || r.status == 0) {
+        snprintf(err, (size_t)errlen, "%s", r.error[0] ? r.error : "Could not reach the server.");
+        http_free(&r);
+        return 0;
+    }
+    if (r.status < 200 || r.status >= 300) {
+        snprintf(err, (size_t)errlen, "The server returned HTTP %d.", r.status);
+        http_free(&r);
+        return 0;
+    }
+    http_free(&r);
     return 1;
 }
 
@@ -369,6 +694,10 @@ static int reload(void) {
         }
     }
     http_free(&r);
+    if (fetch_doc("/api/maker/favorites", "favorites", &r, err, (int)sizeof err)) {
+        model_parse_favorites(&scratch, (const char *)r.body, r.length, err, (int)sizeof err);
+    }
+    http_free(&r);
     scratch.loaded = 1;
     g.live = scratch;
     if (g.box_index >= g.live.box_count) g.box_index = g.live.box_count > 0 ? g.live.box_count - 1 : 0;
@@ -380,14 +709,28 @@ static int reload(void) {
     return 1;
 }
 
+static int refresh_favorites(void) {
+    HttpResponse r;
+    char err[120];
+    memset(&r, 0, sizeof r);
+    if (!fetch_doc("/api/maker/favorites", "favorites", &r, err, (int)sizeof err) ||
+        !model_parse_favorites(&g.live, (const char *)r.body, r.length, err, (int)sizeof err)) {
+        http_free(&r);
+        set_msg(err[0] ? err : "Could not read favorites.");
+        return 0;
+    }
+    http_free(&r);
+    return 1;
+}
+
 static void load_sprites(void) {
     int streak = 0;
     release_sprites();
-    g.sprite_box = g.box_index;
+    g.sprite_box = g.fav_view ? -2 : g.box_index;
     g.sprite_note = 0;
-    if (!g.live.loaded || g.box_index < 0 || g.box_index >= g.live.box_count) return;
+    if (!g.live.loaded) return;
     for (int slot = 0; slot < 30; slot++) {
-        const Pkm *p = model_slot(&g.live, g.box_index, slot);
+        const Pkm *p = shown(slot);
         HttpResponse r;
         char url[192];
         if (!p || p->species <= 0) continue;
@@ -408,11 +751,67 @@ static void load_sprites(void) {
     }
 }
 
+static int do_move(char *err, int errlen) {
+    char json[192];
+    snprintf(json, sizeof json,
+             "{\"pkmIds\":[\"%s\"],\"sourceSaveId\":null,\"targetSaveId\":null,"
+             "\"targetBoxId\":\"%s\",\"targetBoxSlots\":[%d],\"attached\":false}",
+             g.pend_id, g.pend_box, g.pend_slot);
+    if (!write_json("PUT", "/api/vault/storage/move/pkm", json, err, errlen)) return 0;
+    if (!write_json("POST", "/api/vault/storage/action/save", "{}", err, errlen)) {
+        snprintf(err, (size_t)errlen, "Moved, but the bank did not save. Refresh and check.");
+        return 1;
+    }
+    err[0] = 0;
+    return 1;
+}
+
+static int do_fav(char *err, int errlen) {
+    char json[96];
+    snprintf(json, sizeof json, "{\"id\":\"%s\",\"on\":%s}", g.pend_id, g.pend_on ? "true" : "false");
+    return write_json("PUT", "/api/maker/favorites", json, err, errlen);
+}
+
 void app_run_job(void) {
     int job = g.job;
+    char err[160];
     g.job = 0;
     if (!g.host[0]) {
         g.screen = SCR_SETUP;
+        return;
+    }
+    if (job == JOB_MOVE) {
+        err[0] = 0;
+        if (!do_move(err, (int)sizeof err)) {
+            set_msg(err[0] ? err : "Could not move that Pokemon.");
+            sound_play(SND_ERROR);
+            return;
+        }
+        g.holding = 0;
+        sprite_clear(&g.held);
+        if (!reload()) {
+            if (!g.live.loaded) g.screen = SCR_ERROR;
+            return;
+        }
+        load_sprites();
+        set_msg(err[0] ? err : "Moved.");
+        sound_play(SND_NOTIFY);
+        return;
+    }
+    if (job == JOB_FAV) {
+        err[0] = 0;
+        if (!do_fav(err, (int)sizeof err)) {
+            set_msg(err[0] ? err : "Could not update favorites.");
+            sound_play(SND_ERROR);
+            return;
+        }
+        if (!refresh_favorites()) {
+            sound_play(SND_ERROR);
+            return;
+        }
+        if (g.fav_view) load_sprites();
+        set_msg(g.pend_on ? "Marked as a favorite." : "Removed from favorites.");
+        sound_play(SND_SELECT);
         return;
     }
     if (job == JOB_ALL && !reload()) {
@@ -433,6 +832,22 @@ static const char *nature_name(int id) {
     return "Unknown";
 }
 
+static const char *type_name(int id) {
+    if (id >= 0 && id < g.live.type_name_count && g.live.type_names[id][0]) return g.live.type_names[id];
+    if (id >= 0 && id < 18) return TYPES[id];
+    return NULL;
+}
+
+static const char *move_name(int id) {
+    if (id > 0 && id < g.live.move_name_count && g.live.move_names[id][0]) return g.live.move_names[id];
+    return NULL;
+}
+
+static const char *item_name(int id) {
+    if (id > 0 && id < g.live.item_name_count && g.live.item_names[id][0]) return g.live.item_names[id];
+    return "None";
+}
+
 static const char *game_name(int v) {
     static char buf[24];
     for (size_t i = 0; i < sizeof GAMES / sizeof GAMES[0]; i++) {
@@ -442,11 +857,11 @@ static const char *game_name(int v) {
     return buf;
 }
 
-static const char *gender_name(int gender) {
-    if (gender == 0) return "Male";
-    if (gender == 1) return "Female";
-    if (gender == 2) return "Genderless";
-    return "Unknown";
+static const char *gender_short(int gender) {
+    if (gender == 0) return "M";
+    if (gender == 1) return "F";
+    if (gender == 2) return "-";
+    return "?";
 }
 
 static void show_name(const Pkm *p, char *dst, int n) {
@@ -458,34 +873,6 @@ static void show_name(const Pkm *p, char *dst, int n) {
     sp = species_name(p->species);
     if (sp) snprintf(dst, (size_t)n, "%s", sp);
     else snprintf(dst, (size_t)n, "#%d", p->species);
-}
-
-static int text_line(int x, int y, int scale, uint32_t col, const char *text) {
-    draw_text(x, y, scale, col, text);
-    return y + 8 * scale + 4;
-}
-
-static void draw_wrap(int x, int y, int scale, int max_w, uint32_t col, const char *text) {
-    char line[96];
-    const char *p = text ? text : "";
-    line[0] = 0;
-    while (*p) {
-        char word[48];
-        char trial[96];
-        int wlen = 0;
-        while (*p == ' ') p++;
-        if (!*p) break;
-        while (*p && *p != ' ' && wlen + 1 < (int)sizeof word) word[wlen++] = *p++;
-        word[wlen] = 0;
-        if (!line[0]) snprintf(trial, sizeof trial, "%s", word);
-        else snprintf(trial, sizeof trial, "%s %s", line, word);
-        if (line[0] && font_width_px(trial, scale) > max_w) {
-            draw_text(x, y, scale, col, line);
-            y += 8 * scale + 3;
-            snprintf(line, sizeof line, "%s", word);
-        } else snprintf(line, sizeof line, "%s", trial);
-    }
-    if (line[0]) draw_text(x, y, scale, col, line);
 }
 
 static int box_filled(int box_index) {
@@ -505,197 +892,356 @@ static int box_filled(int box_index) {
     return n;
 }
 
-static void draw_status(int y) {
-    char count[16], boxes[24], line[80];
-    const char *lead;
-    uint32_t col = COL_DIM;
-    if (g.job == JOB_ALL && !g.live.loaded) {
-        draw_text(16, y, 1, COL_DIM, "Loading...");
-        return;
-    }
-    if (!g.live.loaded) {
-        draw_text(16, y, 1, COL_DIM, g.host[0] ? "Not connected" : "No server yet");
-        return;
-    }
-    if (g.live.pkm_truncated) snprintf(count, sizeof count, "%d+", g.live.pkm_count);
-    else snprintf(count, sizeof count, "%d", g.live.pkm_count);
-    if (g.live.box_truncated) snprintf(boxes, sizeof boxes, "%d+ boxes", g.live.box_count);
-    else snprintf(boxes, sizeof boxes, "%d boxes", g.live.box_count);
-    lead = g.reachable ? "Reachable" : "Unreachable";
-    col = g.reachable ? COL_OK : COL_ERR;
-    snprintf(line, sizeof line, "%s | %s Pokemon | %s", lead, count, boxes);
-    draw_text(16, y, 1, col, line);
+static void backdrop(int bottom) {
+    draw_screen(bottom ? 1 : 0);
+    draw_vgradient(bottom ? BOT_A : TOP_A, bottom ? BOT_B : TOP_B);
 }
 
-static void draw_details(const Pkm *p) {
-    char name[64], meta[80], iv1[64], iv2[64], dex[16];
-    const char *sp;
-    const char *ab = NULL;
-    int y = 78;
-    int scale;
-    if (!p) {
-        text_line(16, y, 2, COL_TEXT, "Empty slot");
-        snprintf(meta, sizeof meta, "Slot %d of 30", g.cursor + 1);
-        text_line(16, y + 24, 1, COL_DIM, meta);
-        return;
-    }
-    show_name(p, name, (int)sizeof name);
-    scale = font_width_px(name, 2) <= 360 ? 2 : 1;
-    y = 86;
-    y = text_line(16, y, scale, COL_TEXT, name);
-    sp = species_name(p->species);
-    if (p->nicknamed && sp) y = text_line(16, y, 1, COL_DIM, sp);
-    if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "No. %03d", p->species);
-    else snprintf(dex, sizeof dex, "No. %d", p->species);
-    snprintf(meta, sizeof meta, "%s   Lv %d   %s", dex, p->level, gender_name(p->gender));
-    y = text_line(16, y, 1, COL_TEXT, meta);
-    y = text_line(16, y, 1, p->shiny ? COL_GOLD : COL_TEXT, p->shiny ? "Shiny: Yes" : "Shiny: No");
-    snprintf(meta, sizeof meta, "Nature: %s", nature_name(p->nature));
-    y = text_line(16, y, 1, COL_TEXT, meta);
-    if (p->ability >= 0 && p->ability < g.live.ability_count && g.live.abilities[p->ability][0])
-        ab = g.live.abilities[p->ability];
-    if (ab) {
-        snprintf(meta, sizeof meta, "Ability: %s%s", ab, p->hidden_ability ? " (hidden)" : "");
-        y = text_line(16, y, 1, COL_TEXT, meta);
-    }
-    snprintf(meta, sizeof meta, "OT: %s", p->ot[0] ? p->ot : "-");
-    y = text_line(16, y, 1, COL_TEXT, meta);
-    snprintf(meta, sizeof meta, "Origin: %s", p->version >= 0 ? game_name(p->version) : "Unknown");
-    y = text_line(16, y, 1, COL_TEXT, meta);
-    if (p->has_ivs) {
-        snprintf(iv1, sizeof iv1, "HP %d   Atk %d   Def %d", p->ivs[0], p->ivs[1], p->ivs[2]);
-        snprintf(iv2, sizeof iv2, "SpA %d   SpD %d   Spe %d", p->ivs[3], p->ivs[4], p->ivs[5]);
-        y = text_line(16, y, 1, COL_TEXT, iv1);
-        text_line(16, y, 1, COL_TEXT, iv2);
-    } else {
-        text_line(16, y, 1, COL_DIM, "IVs unknown");
-    }
+static void label_at(int x, int y, int w, int h, const char *text, uint32_t color) {
+    int tw = font_width_px(text, 1);
+    int tx = x + (w - tw) / 2;
+    int ty = y + (h - 8) / 2;
+    if (tx < x + 2) tx = x + 2;
+    draw_text(tx, ty, 1, color, text);
 }
 
-static void draw_top(void) {
-    draw_screen(0);
-    draw_clear(COL_TOP);
-    draw_text(16, 8, 2, COL_TEXT, "Pok\xC3\xA9" "Bank");
-    if (g.screen == SCR_SETUP) {
-        draw_wrap(16, 40, 1, 360, COL_TEXT, "Connect to your bank. Type the address of the computer running the web UI.");
-        draw_wrap(16, 78, 1, 360, COL_DIM, "Plain HTTP on your home network, for example host:8090. HTTPS is not supported.");
-    } else if (g.screen == SCR_SETTINGS) {
-        draw_text(16, 40, 1, COL_DIM, "Server");
-        draw_text(16, 56, 2, COL_TEXT, g.host[0] ? g.host : "Not set");
-        draw_wrap(16, 88, 1, 360, COL_DIM, "Saved on the SD card as 3ds/pokebank/config.ini. The 3DS uses plain HTTP.");
-    } else if (g.screen == SCR_TRANSFER) {
-        draw_text(16, 40, 2, COL_TEXT, "Transfer from game");
-        draw_wrap(16, 72, 1, 360, COL_TEXT,
-                  "Reading a Gen 6 or Gen 7 save and uploading one Pokemon is not in this version. "
-                  "That needs FSUSER archive access and a PK6 or PK7 reader. Use the Pokebank web UI to move Pokemon for now.");
-    } else if (g.screen == SCR_ERROR) {
-        draw_status(36);
-        draw_wrap(16, 64, 1, 360, COL_ERR, g.message[0] ? g.message : "Something went wrong.");
-        draw_text(16, 150, 1, COL_TEXT, "Press Y to retry.");
-        draw_text(16, 166, 1, COL_DIM, "Press X for settings. START quits.");
-    } else {
-        const Box *box = (g.live.box_count > 0) ? &g.live.boxes[g.box_index] : NULL;
-        draw_status(36);
-        if (g.sprite_note) draw_text(16, 50, 1, COL_DIM, "Some sprites did not load.");
-        if (!g.live.loaded) {
-            draw_text(16, 78, 1, COL_DIM, "Waiting for the server.");
-        } else if (!box) {
-            draw_text(16, 78, 2, COL_TEXT, "No boxes");
-            draw_wrap(16, 108, 1, 360, COL_DIM, "This bank has no Home boxes yet. Inventory and external mirror boxes are hidden.");
-        } else {
-            char title[64];
-            snprintf(title, sizeof title, "%s", box->name[0] ? box->name : "Box");
-            draw_text(16, 64, 2, COL_TEXT, title);
-            draw_details(model_slot(&g.live, g.box_index, g.cursor));
-        }
-        if (g.message[0]) draw_text(16, 214, 1, COL_ERR, g.message);
-        else draw_text(16, 226, 1, COL_DIM, "Y refresh   X settings   START quit");
-    }
-    if (g.job) {
-        const char *t = g.job == JOB_SPRITES ? "Loading sprites..." : "Loading boxes...";
-        draw_fill(70, 100, 260, 28, COL_PANEL);
-        draw_text(86, 108, 1, COL_TEXT, t);
-    }
+static void button_at(int x, int y, int w, int h, const char *text) {
+    draw_round(x, y + 1, w, h, 8, SHADOW);
+    draw_round(x, y, w, h, 8, WHITE);
+    label_at(x, y, w, h, text, INK_BUTTON);
+}
+
+static void tab_at(int x, const char *text) {
+    draw_round(x, TAB_Y, TAB_W, TAB_H, 14, TAB_COL);
+    draw_fill(x, TAB_Y + TAB_H - 14, TAB_W, 14, TAB_COL);
+    label_at(x, TAB_Y, TAB_W, TAB_H, text, WHITE);
+}
+
+static void gear_at(void) {
+    int cx = 300, cy = 18;
+    draw_circle(cx, cy, 11, WHITE);
+    draw_circle(cx, cy, 7, ACCENT);
+    draw_circle(cx, cy, 3, WHITE);
+    draw_fill(cx - 1, cy - 11, 3, 4, ACCENT);
+    draw_fill(cx - 1, cy + 8, 3, 4, ACCENT);
+    draw_fill(cx - 11, cy - 1, 4, 3, ACCENT);
+    draw_fill(cx + 8, cy - 1, 4, 3, ACCENT);
+    draw_text(258, 14, 1, INK_SOFT, "SEL");
 }
 
 static void draw_slot(int slot) {
-    const Pkm *p = model_slot(&g.live, g.box_index, slot);
+    const Pkm *p = shown(slot);
     int x, y;
-    uint32_t fill = p ? COL_SLOT : COL_EMPTY;
+    int hide = g.holding && !g.fav_view && g.box_index == g.hold_box && slot == g.hold_slot;
     slot_xy(slot, &x, &y);
-    if (slot == g.cursor) {
-        draw_fill(x, y, SLOT_W, SLOT_H, COL_GOLD);
-        draw_fill(x + 2, y + 2, SLOT_W - 4, SLOT_H - 4, fill);
-    } else {
-        draw_fill(x, y, SLOT_W, SLOT_H, fill);
+    if (!p || hide) {
+        draw_round(x, y, SLOT_W, SLOT_H, 8, SLOT_EMPTY);
+        return;
     }
-    if (!p) return;
-    if (g.sprites[slot].ready) draw_sprite(x + 7, y + 2, SPRITE_PX, SPRITE_PX, &g.sprites[slot]);
+    draw_round(x, y + 1, SLOT_W, SLOT_H, 8, SHADOW);
+    draw_round(x, y, SLOT_W, SLOT_H, 8, WHITE);
+    if (g.sprites[slot].ready) draw_sprite(x + (SLOT_W - 28) / 2, y + 2, 28, 28, &g.sprites[slot]);
     else {
-        char dex[12], name[16];
-        const char *sp = species_name(p->species);
+        char dex[12];
         if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "#%03d", p->species);
         else snprintf(dex, sizeof dex, "#%d", p->species);
-        draw_text(x + 7, y + 6, 1, COL_DARK, dex);
-        if (sp) {
-            snprintf(name, sizeof name, "%.5s", sp);
-            draw_text(x + 4, y + 18, 1, COL_DARK, name);
-        }
+        draw_text(x + 8, y + 12, 1, INK, dex);
     }
-    if (p->shiny) draw_fill(x + SLOT_W - 8, y + 3, 5, 5, COL_GOLD);
+    if (p->shiny) draw_fill(x + SLOT_W - 10, y + 3, 6, 6, GOLD);
+    if (p->favorite) draw_fill(x + 3, y + 3, 6, 6, ACCENT);
 }
 
-static void draw_bottom(void) {
-    draw_screen(1);
-    draw_clear(COL_BOT);
-    if (g.screen == SCR_SETUP) {
-        draw_text(16, 48, 2, COL_TEXT, "Server address");
-        if (g.message[0]) draw_wrap(16, 88, 1, 288, COL_ERR, g.message);
-        else draw_wrap(16, 88, 1, 288, COL_TEXT, "Press A to type the address. For example, host:8090.");
-        draw_text(16, 210, 1, COL_DIM, "START quits");
-    } else if (g.screen == SCR_SETTINGS) {
-        static const char *rows[3] = {
-            "Change server",
-            "Transfer from game (coming soon)",
-            "Back"
-        };
-        draw_text(16, 6, 1, COL_TEXT, "Settings");
-        for (int i = 0; i < 3; i++) {
-            int y = 28 + i * 44;
-            int on = i == g.settings_row;
-            draw_fill(8, y, 304, 36, on ? COL_GOLD : COL_PANEL);
-            draw_text(16, y + 14, 1, on ? COL_DARK : COL_TEXT, rows[i]);
+static void draw_box_top(void) {
+    const Box *box = (!g.fav_view && g.live.box_count > 0) ? &g.live.boxes[g.box_index] : NULL;
+    char title[48], meta[24];
+    const char *name = g.fav_view ? "Favorites" : (box && box->name[0] ? box->name : "Box");
+    int tw, x, sx, sy;
+    int filled = g.fav_view ? fav_count() : box_filled(g.box_index);
+    snprintf(title, sizeof title, "%s", name);
+    tw = font_width_px(title, 2);
+    if (tw > 220) tw = font_width_px(title, 1);
+    x = 200 - (tw > 220 ? font_width_px(title, 1) : tw) / 2;
+    draw_circle(x - 18, 16, 9, WHITE);
+    draw_text(x - 22, 12, 1, INK_STRONG, "<");
+    draw_text(x, 6, tw > 220 ? 1 : 2, INK_STRONG, title);
+    draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 10, 16, 9, WHITE);
+    draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 6, 12, 1, INK_STRONG, ">");
+    if (g.fav_view) snprintf(meta, sizeof meta, "%d marked", filled);
+    else snprintf(meta, sizeof meta, "%d of 30", filled);
+    draw_text(392 - font_width_px(meta, 1), 30, 1, INK_SOFT, meta);
+    if (!g.live.loaded) {
+        draw_text(16, 100, 1, INK_SOFT, "Waiting for the server.");
+        return;
+    }
+    if (!g.fav_view && !box) {
+        draw_text(16, 100, 2, INK_STRONG, "No boxes");
+        return;
+    }
+    for (int slot = 0; slot < 30; slot++) draw_slot(slot);
+    slot_xy(g.cursor, &sx, &sy);
+    draw_round(sx - 2, sy - 2, SLOT_W + 4, SLOT_H + 4, 10, FOCUS);
+    draw_slot(g.cursor);
+    if (g.holding && g.held.ready) {
+        int hx = sx + (SLOT_W - 32) / 2;
+        int hy = sy - 16;
+        if (hy < 36) hy = 36;
+        draw_sprite(hx, hy, 32, 32, &g.held);
+    }
+    if (g.sprite_note) draw_text(8, 222, 1, INK_SOFT, "Some sprites did not load.");
+}
+
+static void fact(int x, int y, const char *k, const char *v) {
+    draw_text(x, y, 1, INK_SOFT, k);
+    draw_text(x + 68, y, 1, INK_STRONG, v);
+}
+
+static void stat_bar(int x, int y, const char *k, int value, int maximum, uint32_t col) {
+    char num[8];
+    int bw = 70;
+    int filled;
+    draw_text(x, y, 1, INK_SOFT, k);
+    draw_round(x + 28, y + 1, bw, 6, 3, TRACK);
+    if (value > 0 && maximum > 0) {
+        filled = value * bw / maximum;
+        if (filled < 4) filled = 4;
+        if (filled > bw) filled = bw;
+        draw_round(x + 28, y + 1, filled, 6, 3, col);
+    }
+    snprintf(num, sizeof num, "%d", value);
+    draw_text(x + 104, y, 1, INK_STRONG, num);
+}
+
+static void draw_summary(const Pkm *p) {
+    char name[64], line[80], dex[16];
+    const char *sp;
+    const char *tn;
+    int scale = 1;
+    int y;
+    draw_round(8, 5, 304, 148, 8, SHADOW);
+    draw_round(8, 4, 304, 148, 8, WHITE);
+    gear_at();
+    draw_round(250, 14, 8, 5, 2, g.page == 0 ? ACCENT : TRACK);
+    draw_round(262, 14, 5, 5, 2, g.page == 1 ? ACCENT : TRACK);
+    if (!p) {
+        draw_text(20, 48, 2, INK_STRONG, g.fav_view && fav_count() == 0 ? "No favorites" : "Empty slot");
+        snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
+        draw_text(20, 72, 1, INK_SOFT, line);
+        if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Press A on a Pokemon.");
+        return;
+    }
+    if (g.cursor >= 0 && g.cursor < 30 && g.sprites[g.cursor].ready &&
+        !(g.holding && !g.fav_view && g.box_index == g.hold_box && g.cursor == g.hold_slot)) {
+        draw_sprite(16, 14, 34, 34, &g.sprites[g.cursor]);
+    }
+    show_name(p, name, (int)sizeof name);
+    if (font_width_px(name, 2) <= 160) scale = 2;
+    draw_text(56, 10, scale, INK_STRONG, name);
+    if (p->shiny) draw_text(56 + font_width_px(name, scale) + 6, 12, 1, GOLD, "Shiny");
+    sp = species_name(p->species);
+    snprintf(line, sizeof line, "%s  Lv %d  %s", sp ? sp : "", p->level, gender_short(p->gender));
+    draw_text(56, 28, 1, sp ? ACCENT : INK, line[0] == ' ' ? line + 2 : line);
+    tn = (p->type_count > 0) ? type_name(p->types[0]) : NULL;
+    if (tn) {
+        int pw = font_width_px(tn, 1) + 12;
+        draw_round(56, 42, pw, 14, 7, GOLD);
+        draw_text(62, 45, 1, INK_STRONG, tn);
+    }
+    if (g.page == 0) {
+        char abil[40];
+        const char *ab = NULL;
+        if (p->ability >= 0 && p->ability < g.live.ability_count && g.live.abilities[p->ability][0])
+            ab = g.live.abilities[p->ability];
+        if (ab) snprintf(abil, sizeof abil, "%s%s", ab, p->hidden_ability ? "*" : "");
+        else snprintf(abil, sizeof abil, "-");
+        y = 64;
+        fact(18, y, "Nature", nature_name(p->nature));
+        fact(168, y, "Origin", p->version >= 0 ? game_name(p->version) : "-");
+        y += 14;
+        fact(18, y, "Ability", abil);
+        fact(168, y, "Item", item_name(p->held_item));
+        y += 14;
+        fact(18, y, "OT", p->ot[0] ? p->ot : "-");
+        if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "%03d", p->species);
+        else snprintf(dex, sizeof dex, "%d", p->species);
+        fact(168, y, "No.", dex);
+        for (int i = 0; i < p->move_count && i < 4; i++) {
+            const char *mv = move_name(p->moves[i]);
+            char chip[24];
+            int col = i % 2;
+            int row = i / 2;
+            int cx = 18 + col * 146;
+            int cy = 108 + row * 18;
+            snprintf(chip, sizeof chip, "%s", mv ? mv : "-");
+            draw_round(cx, cy, 136, 16, 5, PK_RGBA(244, 251, 252, 255));
+            draw_text(cx + 6, cy + 4, 1, INK_STRONG, chip);
         }
-        draw_text(16, 210, 1, COL_DIM, "A select   B back");
-    } else if (g.screen == SCR_TRANSFER) {
-        draw_wrap(16, 36, 1, 288, COL_TEXT, "Transfer from game (coming soon). This build does not read a cartridge or SD save.");
-        draw_text(16, 210, 1, COL_DIM, "Press B to go back");
-    } else if (g.screen == SCR_ERROR) {
-        draw_wrap(16, 40, 1, 288, COL_TEXT, g.message[0] ? g.message : "Could not reach the server.");
-        draw_text(16, 150, 1, COL_TEXT, "Press Y to retry.");
-        draw_text(16, 210, 1, COL_DIM, "X settings   START quit");
-    } else if (!g.live.loaded || g.live.box_count <= 0) {
-        draw_text(16, 48, 2, COL_TEXT, g.live.loaded ? "No boxes" : "Boxes");
-        draw_wrap(16, 88, 1, 288, COL_TEXT, g.live.loaded ? "Nothing to show yet." : "The box grid will appear here.");
-        draw_text(16, 210, 1, COL_DIM, "Y refresh   X settings   START quit");
     } else {
-        const Box *box = &g.live.boxes[g.box_index];
-        char right[48];
-        snprintf(right, sizeof right, "%d/30  %d/%d", box_filled(g.box_index), g.box_index + 1, g.live.box_count);
-        draw_text(12, 4, 1, COL_TEXT, box->name[0] ? box->name : "Box");
-        draw_text(320 - 8 - font_width_px(right, 1), 4, 1, COL_DIM, right);
-        for (int slot = 0; slot < 30; slot++) draw_slot(slot);
-        draw_text(12, 226, 1, COL_DIM, "L R box  D-pad move  Touch");
+        draw_text(18, 62, 1, ACCENT, "Individual");
+        draw_text(168, 62, 1, ACCENT, "Effort");
+        for (int i = 0; i < 6; i++) {
+            int sy = 74 + i * 12;
+            stat_bar(18, sy, STAT_LBL[i], p->has_ivs ? p->ivs[i] : 0, 31, IV_BAR);
+            stat_bar(168, sy, STAT_LBL[i], p->has_evs ? p->evs[i] : 0, 252, EV_BAR);
+        }
     }
-    if (g.job && g.screen != SCR_VIEW) {
-        draw_fill(30, 180, 260, 24, COL_PANEL);
-        draw_text(40, 186, 1, COL_TEXT, g.job == JOB_SPRITES ? "Loading sprites..." : "Loading boxes...");
+}
+
+static void draw_hints(void) {
+    int x, w;
+    char left[24];
+    if (g.holding) {
+        hint_box(0, 2, &x, &w);
+        button_at(x, HINT_Y, w, HINT_H, "A  Drop");
+        hint_box(1, 2, &x, &w);
+        button_at(x, HINT_Y, w, HINT_H, "B  Cancel");
+    } else {
+        hint_box(0, 3, &x, &w);
+        button_at(x, HINT_Y, w, HINT_H, "L  Prev");
+        hint_box(1, 3, &x, &w);
+        button_at(x, HINT_Y, w, HINT_H, "START Menu");
+        hint_box(2, 3, &x, &w);
+        button_at(x, HINT_Y, w, HINT_H, "R  Next");
     }
+    snprintf(left, sizeof left, "X  %s", g.page == 0 ? "Stats" : "Summary");
+    tab_at(0, left);
+    tab_at(320 - TAB_W, "Y  Move");
+}
+
+static void draw_view_bottom(void) {
+    const Pkm *p = (g.live.loaded && (g.fav_view || g.live.box_count > 0)) ? shown(g.cursor) : NULL;
+    if (!g.live.loaded) {
+        draw_text(16, 48, 2, INK_STRONG, "Boxes");
+        draw_text(16, 80, 1, INK, "The summary will appear here.");
+    } else if (!g.fav_view && g.live.box_count <= 0) {
+        draw_text(16, 48, 2, INK_STRONG, "No boxes");
+        draw_text(16, 80, 1, INK, "This bank has no Home boxes yet.");
+    } else {
+        draw_summary(p);
+    }
+    if (g.message[0]) draw_text(12, 154, 1, COL_ERR, g.message);
+    draw_hints();
+}
+
+static void draw_menu(void) {
+    static const char *rows[4] = {"Boxes", "Pokedex", "Favorites", "Settings"};
+    static const char *subs[4] = {"Box list", "Caught in the bank", "Marked Pokemon", "Server and quit"};
+    draw_text(118, 8, 2, INK_STRONG, "Menu");
+    draw_text(16, 14, 1, INK_SOFT, "START");
+    for (int i = 0; i < 4; i++) {
+        int y = 36 + i * 44;
+        int on = i == g.menu_row;
+        draw_round(12, y + 1, 296, 38, 8, SHADOW);
+        draw_round(12, y, 296, 38, 8, on ? PK_RGBA(220, 248, 246, 255) : WHITE);
+        if (on) draw_fill(12, y + 8, 4, 22, ACCENT);
+        draw_text(28, y + 6, 1, INK_STRONG, rows[i]);
+        draw_text(28, y + 20, 1, INK_SOFT, subs[i]);
+    }
+    draw_text(120, 220, 1, INK_SOFT, "B  Close");
+}
+
+static void draw_settings(void) {
+    static const char *rows[4] = {"Change server", "Transfer from game (soon)", "Quit", "Back"};
+    draw_text(16, 6, 1, INK_STRONG, "Settings");
+    for (int i = 0; i < 4; i++) {
+        int y = 28 + i * 44;
+        int on = i == g.settings_row;
+        draw_round(8, y, 304, 36, 8, on ? GOLD : WHITE);
+        draw_text(16, y + 14, 1, on ? INK_STRONG : INK, rows[i]);
+    }
+    draw_text(16, 214, 1, INK_SOFT, "A select    B back");
+}
+
+static void draw_dex(void) {
+    char head[48];
+    int start;
+    snprintf(head, sizeof head, "Caught %d", g.dex_n);
+    draw_text(16, 8, 2, INK_STRONG, "Pokedex");
+    draw_text(16, 28, 1, INK_SOFT, head);
+    start = g.dex_row;
+    if (start > 0 && g.dex_n - start < 8) start = g.dex_n > 8 ? g.dex_n - 8 : 0;
+    if (g.dex_n == 0) draw_text(16, 60, 1, INK, "No Pokemon stored yet.");
+    for (int i = 0; i < 8 && start + i < g.dex_n; i++) {
+        int sp = g.dex_ids[start + i];
+        const char *nm = species_name(sp);
+        char line[48];
+        int y = 48 + i * 20;
+        int on = (start + i) == g.dex_row;
+        snprintf(line, sizeof line, "%03d  %s", sp, nm ? nm : "");
+        if (on) draw_round(10, y - 2, 300, 18, 6, WHITE);
+        draw_text(18, y, 1, on ? ACCENT : INK_STRONG, line);
+    }
+    draw_text(16, 220, 1, INK_SOFT, "Up Down    B back");
+}
+
+static void draw_setup(void) {
+    draw_text(16, 16, 2, INK_STRONG, "PokeBank");
+    draw_text(16, 48, 1, INK, "Connect to your bank. Type the address");
+    draw_text(16, 62, 1, INK, "of the computer running the web UI.");
+    draw_text(16, 86, 1, INK_SOFT, "Plain HTTP, for example host:8090.");
+    draw_text(16, 100, 1, INK_SOFT, "HTTPS is not supported.");
+    backdrop(1);
+    draw_text(16, 48, 2, INK_STRONG, "Server address");
+    if (g.message[0]) draw_text(16, 88, 1, COL_ERR, g.message);
+    else draw_text(16, 88, 1, INK, "Press A to type the address.");
+    draw_text(16, 210, 1, INK_SOFT, "START quits");
+}
+
+static void draw_top_chrome(void) {
+    backdrop(0);
+    if (g.screen == SCR_SETUP) {
+        draw_setup();
+        return;
+    }
+    if (g.screen == SCR_SETTINGS) {
+        draw_text(16, 16, 2, INK_STRONG, "Settings");
+        draw_text(16, 48, 1, INK_SOFT, "Server");
+        draw_text(16, 64, 1, INK_STRONG, g.host[0] ? g.host : "Not set");
+        draw_text(16, 96, 1, INK_SOFT, "Saved as 3ds/pokebank/config.ini.");
+        return;
+    }
+    if (g.screen == SCR_TRANSFER) {
+        draw_text(16, 16, 2, INK_STRONG, "Transfer");
+        draw_text(16, 48, 1, INK, "Reading a game save is not in this");
+        draw_text(16, 62, 1, INK, "version. Use the web UI for that.");
+        return;
+    }
+    if (g.screen == SCR_ERROR) {
+        draw_text(16, 16, 2, INK_STRONG, "PokeBank");
+        draw_text(16, 56, 1, COL_ERR, g.message[0] ? g.message : "Something went wrong.");
+        draw_text(16, 96, 1, INK, "Press Y to retry.");
+        draw_text(16, 112, 1, INK_SOFT, "SELECT settings. START menu.");
+        return;
+    }
+    draw_box_top();
+    if (g.job) {
+        const char *t = g.job == JOB_SPRITES ? "Loading sprites..." :
+                        g.job == JOB_MOVE ? "Moving..." :
+                        g.job == JOB_FAV ? "Saving favorite..." : "Loading boxes...";
+        draw_round(80, 104, 240, 24, 8, WHITE);
+        draw_text(96, 112, 1, INK, t);
+    }
+}
+
+static void draw_bottom_chrome(void) {
+    if (g.screen == SCR_SETUP) return;
+    backdrop(1);
+    if (g.screen == SCR_MENU) draw_menu();
+    else if (g.screen == SCR_SETTINGS) draw_settings();
+    else if (g.screen == SCR_DEX) draw_dex();
+    else if (g.screen == SCR_TRANSFER) {
+        draw_text(16, 36, 1, INK, "Transfer from game is not in this");
+        draw_text(16, 50, 1, INK, "build. It does not read a save.");
+        draw_text(16, 210, 1, INK_SOFT, "Press B to go back");
+    } else if (g.screen == SCR_ERROR) {
+        draw_text(16, 40, 1, COL_ERR, g.message[0] ? g.message : "Could not reach the server.");
+        draw_text(16, 80, 1, INK, "Press Y to retry.");
+        draw_text(16, 210, 1, INK_SOFT, "SELECT settings   START menu");
+    } else draw_view_bottom();
 }
 
 void app_draw(void) {
-    draw_top();
-    draw_bottom();
+    draw_top_chrome();
+    draw_bottom_chrome();
 }
 
 void app_probe(AppProbe *out) {
@@ -710,6 +1256,10 @@ void app_probe(AppProbe *out) {
     out->cursor = g.cursor;
     out->reachable = g.reachable;
     out->settings_row = g.settings_row;
+    out->holding = g.holding;
+    out->page = g.page;
+    out->menu_row = g.menu_row;
+    out->fav_view = g.fav_view;
     snprintf(out->host, sizeof out->host, "%s", g.host);
     snprintf(out->message, sizeof out->message, "%s", g.message);
     if (g.live.box_count > 0) snprintf(out->box0, sizeof out->box0, "%s", g.live.boxes[0].name);
@@ -717,7 +1267,7 @@ void app_probe(AppProbe *out) {
     for (int i = 0; i < g.live.pkm_count; i++) {
         if (g.live.pkm[i].species == 150) out->has_mewtwo = 1;
     }
-    p = model_slot(&g.live, g.box_index, g.cursor);
+    p = shown(g.cursor);
     if (p) {
         out->slot_species = p->species;
         out->slot_shiny = p->shiny;
@@ -727,6 +1277,7 @@ void app_probe(AppProbe *out) {
         out->slot_iv1 = p->has_ivs ? p->ivs[1] : -1;
         out->slot_version = p->version;
         out->slot_nicknamed = p->nicknamed;
+        out->favorite = p->favorite;
         show_name(p, out->shown, (int)sizeof out->shown);
         snprintf(out->ot, sizeof out->ot, "%s", p->ot);
     } else out->slot_species = -1;

@@ -16,7 +16,8 @@ enum {
     BTN_UP = 1 << 7,
     BTN_DOWN = 1 << 8,
     BTN_LEFT = 1 << 9,
-    BTN_RIGHT = 1 << 10
+    BTN_RIGHT = 1 << 10,
+    BTN_SELECT = 1 << 11
 };
 
 enum {
@@ -24,7 +25,9 @@ enum {
     SCR_VIEW = 1,
     SCR_ERROR = 2,
     SCR_SETTINGS = 3,
-    SCR_TRANSFER = 4
+    SCR_TRANSFER = 4,
+    SCR_MENU = 5,
+    SCR_DEX = 6
 };
 
 typedef struct Input {
@@ -58,6 +61,11 @@ typedef struct AppProbe {
     int sprite_corner_a;
     int has_mewtwo;
     int settings_row;
+    int holding;
+    int page;
+    int favorite;
+    int menu_row;
+    int fav_view;
     char box0[40];
     char box1[40];
     char host[96];

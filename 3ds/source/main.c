@@ -4,6 +4,7 @@
  */
 #include "app.h"
 #include "draw.h"
+#include "sound.h"
 
 #include <3ds.h>
 #include <malloc.h>
@@ -25,6 +26,7 @@ static void fill_input(Input *in) {
     if (down & KEY_L) in->down |= BTN_L;
     if (down & KEY_R) in->down |= BTN_R;
     if (down & KEY_START) in->down |= BTN_START;
+    if (down & KEY_SELECT) in->down |= BTN_SELECT;
     if (down & KEY_DUP) in->down |= BTN_UP;
     if (down & KEY_DDOWN) in->down |= BTN_DOWN;
     if (down & KEY_DLEFT) in->down |= BTN_LEFT;
@@ -73,6 +75,7 @@ static void wait_error(const char *msg) {
 
 static void shutdown_all(void) {
     app_shutdown();
+    sound_exit();
     draw_exit();
     if (http_ok) httpcExit();
     if (soc_ok) socExit();
@@ -101,19 +104,20 @@ int main(int argc, char **argv) {
         return 1;
     }
     soc_ok = 1;
-    if (R_FAILED(httpcInit(0))) {
+    /* POST and PUT need a shared buffer. GET can pass 0. Size is page-aligned. */
+    if (R_FAILED(httpcInit(0x10000))) {
         wait_error("Could not start HTTP.");
         shutdown_all();
         return 1;
     }
     http_ok = 1;
+    sound_init();
     app_boot();
     while (aptMainLoop()) {
         Input in;
         char prefill[96];
         hidScanInput();
         fill_input(&in);
-        if (in.down & BTN_START) break;
         app_handle_input(&in);
         if (app_quit_requested()) break;
         if (app_take_keyboard(prefill, (int)sizeof prefill)) {

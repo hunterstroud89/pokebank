@@ -9,7 +9,7 @@ rm -f "$POKEBANK_CONFIG"
 gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -fno-strict-aliasing -O2 -D_GNU_SOURCE \
     -Iinclude -Ihost -Ithird_party \
     -o build/preview \
-    source/jsonutil.c source/model.c source/sprite.c source/font_data.c source/app.c \
+    source/jsonutil.c source/model.c source/sprite.c source/font_data.c source/sound.c source/app.c \
     host/http_posix.c host/config_posix.c host/draw_soft.c host/preview.c -lm
 python3 tools/mock_server.py --port 8765 &
 pid=$!

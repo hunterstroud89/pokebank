@@ -118,15 +118,53 @@ void draw_screen(int screen) {
     cur_tgt = cur ? bot_tgt : top_tgt;
 }
 
+static void scene(void) {
+    if (!cur_tgt) return;
+    C2D_SceneBegin(cur_tgt);
+}
+
 void draw_clear(uint32_t color) {
     if (!cur_tgt) return;
     C2D_TargetClear(cur_tgt, color);
-    C2D_SceneBegin(cur_tgt);
+    scene();
+}
+
+void draw_vgradient(uint32_t top, uint32_t bottom) {
+    int w = cur ? DRAW_BOT_W : DRAW_TOP_W;
+    if (!cur_tgt) return;
+    C2D_TargetClear(cur_tgt, top);
+    scene();
+    /* Same corner-color rectangle 3dsDL uses for its button bodies. */
+    C2D_DrawRectangle(0, 0, 0, (float)w, (float)DRAW_TOP_H, top, top, bottom, bottom);
 }
 
 void draw_fill(int x, int y, int w, int h, uint32_t color) {
     if (w <= 0 || h <= 0) return;
     C2D_DrawRectSolid((float)x, (float)y, 0.0f, (float)w, (float)h, color);
+}
+
+void draw_round(int x, int y, int w, int h, int radius, uint32_t color) {
+    float r;
+    if (w <= 0 || h <= 0) return;
+    if (radius < 1) {
+        draw_fill(x, y, w, h, color);
+        return;
+    }
+    r = (float)radius;
+    if (r > (float)w / 2) r = (float)w / 2;
+    if (r > (float)h / 2) r = (float)h / 2;
+    /* Body plus four discs, the same shape 3dsDL builds from its atlas. */
+    C2D_DrawRectSolid((float)x + r, (float)y, 0, (float)w - 2 * r, (float)h, color);
+    C2D_DrawRectSolid((float)x, (float)y + r, 0, (float)w, (float)h - 2 * r, color);
+    C2D_DrawCircleSolid((float)x + r, (float)y + r, 0, r, color);
+    C2D_DrawCircleSolid((float)x + (float)w - r, (float)y + r, 0, r, color);
+    C2D_DrawCircleSolid((float)x + r, (float)y + (float)h - r, 0, r, color);
+    C2D_DrawCircleSolid((float)x + (float)w - r, (float)y + (float)h - r, 0, r, color);
+}
+
+void draw_circle(int cx, int cy, int radius, uint32_t color) {
+    if (radius <= 0) return;
+    C2D_DrawCircleSolid((float)cx, (float)cy, 0, (float)radius, color);
 }
 
 void draw_sprite(int x, int y, int w, int h, const Sprite *sp) {

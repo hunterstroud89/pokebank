@@ -31,7 +31,12 @@ void http_free(HttpResponse *r) {
 }
 
 void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out) {
+    http_call("GET", url, NULL, timeout_ms, max_body, out);
+}
+
+void http_call(const char *method, const char *url, const char *payload, int timeout_ms, int max_body, HttpResponse *out) {
     httpcContext ctx;
+    HTTPC_RequestMethod verb = HTTPC_METHOD_GET;
     u64 ns;
     u64 deadline;
     u32 status = 0;
@@ -40,21 +45,35 @@ void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out) 
     u32 pos = 0;
     Result dl;
     uint8_t *buf = NULL;
+    int writing;
     memset(out, 0, sizeof *out);
     if (!url || strncmp(url, "http://", 7) != 0) {
         fail(out, 1, "Only plain HTTP is supported.");
         return;
     }
+    if (!method || !method[0]) method = "GET";
+    if (!strcmp(method, "POST")) verb = HTTPC_METHOD_POST;
+    else if (!strcmp(method, "PUT")) verb = HTTPC_METHOD_PUT;
+    else verb = HTTPC_METHOD_GET;
+    writing = verb != HTTPC_METHOD_GET;
     if (timeout_ms < 1) timeout_ms = 1;
     if (max_body < 1) max_body = 1;
     ns = (u64)timeout_ms * 1000000ULL;
-    if (R_FAILED(httpcOpenContext(&ctx, HTTPC_METHOD_GET, url, 0))) {
+    if (R_FAILED(httpcOpenContext(&ctx, verb, url, 0))) {
         fail(out, 1, "Could not reach the server.");
         return;
     }
     httpcSetKeepAlive(&ctx, HTTPC_KEEPALIVE_DISABLED);
-    httpcAddRequestHeaderField(&ctx, "User-Agent", "PokeBank3DS/0.1");
+    httpcAddRequestHeaderField(&ctx, "User-Agent", "PokeBank3DS/0.2");
     httpcAddRequestHeaderField(&ctx, "Connection", "close");
+    if (payload && payload[0]) {
+        httpcAddRequestHeaderField(&ctx, "Content-Type", "application/json");
+        if (R_FAILED(httpcAddPostDataRaw(&ctx, (const u32 *)payload, (u32)strlen(payload)))) {
+            cancel_close(&ctx);
+            fail(out, 1, "Could not reach the server.");
+            return;
+        }
+    }
     if (R_FAILED(httpcBeginRequest(&ctx))) {
         cancel_close(&ctx);
         fail(out, 1, "Could not reach the server.");
@@ -66,9 +85,14 @@ void http_get(const char *url, int timeout_ms, int max_body, HttpResponse *out) 
         return;
     }
     out->status = (int)status;
-    if (status != 200) {
+    if (writing ? (status < 200 || status >= 300) : (status != 200)) {
         cancel_close(&ctx);
         snprintf(out->error, sizeof out->error, "The server returned HTTP %lu.", (unsigned long)status);
+        return;
+    }
+    if (status != 200) {
+        httpcCloseContext(&ctx);
+        out->error[0] = 0;
         return;
     }
     httpcGetDownloadSizeState(&ctx, &start, &total);

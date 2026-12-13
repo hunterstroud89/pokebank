@@ -281,13 +281,48 @@ int model_parse_boxes(Model *m, const char *s, int n, char *err, int errlen) {
     return 1;
 }
 
+static int stat_elem(Json *j, int index, int *slot, int nslot, int *flag) {
+    long long v = 0;
+    int fl = 0, ov = 0;
+    if (json_number(j, &v, &fl, &ov) == 1 && !fl && !ov) {
+        if (index >= 0 && index < nslot) slot[index] = (int)v;
+        if (flag) *flag = 1;
+        return 1;
+    }
+    if (!j->err[0]) snprintf(j->err, sizeof j->err, "expected integer");
+    return 0;
+}
+
 static int iv_elem(Json *j, int index, void *ud) {
+    Pkm *p = ud;
+    return stat_elem(j, index, p->ivs, 6, &p->has_ivs);
+}
+
+static int ev_elem(Json *j, int index, void *ud) {
+    Pkm *p = ud;
+    return stat_elem(j, index, p->evs, 6, &p->has_evs);
+}
+
+static int move_elem(Json *j, int index, void *ud) {
     Pkm *p = ud;
     long long v = 0;
     int fl = 0, ov = 0;
     if (json_number(j, &v, &fl, &ov) == 1 && !fl && !ov) {
-        if (index >= 0 && index < 6) p->ivs[index] = (int)v;
-        p->has_ivs = 1;
+        if (v > 0 && p->move_count < 4) p->moves[p->move_count++] = (int)v;
+        (void)index;
+        return 1;
+    }
+    if (!j->err[0]) snprintf(j->err, sizeof j->err, "expected integer");
+    return 0;
+}
+
+static int type_elem(Json *j, int index, void *ud) {
+    Pkm *p = ud;
+    long long v = 0;
+    int fl = 0, ov = 0;
+    (void)index;
+    if (json_number(j, &v, &fl, &ov) == 1 && !fl && !ov) {
+        if (p->type_count < 2) p->types[p->type_count++] = (int)v;
         return 1;
     }
     if (!j->err[0]) snprintf(j->err, sizeof j->err, "expected integer");
@@ -296,6 +331,7 @@ static int iv_elem(Json *j, int index, void *ud) {
 
 static int pkm_field(Json *j, const char *key, void *ud) {
     Pkm *p = ud;
+    if (!strcmp(key, "id")) return take_id(j, p->id, (int)sizeof p->id);
     if (!strcmp(key, "boxId")) return take_id(j, p->box_id, (int)sizeof p->box_id);
     if (!strcmp(key, "boxSlot")) return take_int(j, &p->slot);
     if (!strcmp(key, "species")) return take_int(j, &p->species);
@@ -312,6 +348,10 @@ static int pkm_field(Json *j, const char *key, void *ud) {
     if (!strcmp(key, "ability")) return take_int(j, &p->ability);
     if (!strcmp(key, "isAbilityHidden")) return take_bool(j, &p->hidden_ability);
     if (!strcmp(key, "iVs")) return foreach_array(j, iv_elem, p);
+    if (!strcmp(key, "eVs")) return foreach_array(j, ev_elem, p);
+    if (!strcmp(key, "moves")) return foreach_array(j, move_elem, p);
+    if (!strcmp(key, "types")) return foreach_array(j, type_elem, p);
+    if (!strcmp(key, "heldItem")) return take_int(j, &p->held_item);
     return json_skip_value(j);
 }
 
@@ -388,6 +428,12 @@ static int names_field(Json *j, const char *key, void *ud) {
         return parse_names(j, &m->abilities[0][0], NAME_W, MAX_ABILITIES, &m->ability_count);
     if (!strcmp(key, "natures"))
         return parse_names(j, &m->natures[0][0], NATURE_W, MAX_NATURES, &m->nature_count);
+    if (!strcmp(key, "moves"))
+        return parse_names(j, &m->move_names[0][0], NAME_W, MAX_MOVE_NAMES, &m->move_name_count);
+    if (!strcmp(key, "items"))
+        return parse_names(j, &m->item_names[0][0], NAME_W, MAX_ITEM_NAMES, &m->item_name_count);
+    if (!strcmp(key, "types"))
+        return parse_names(j, &m->type_names[0][0], TYPE_W, MAX_TYPE_NAMES, &m->type_name_count);
     return json_skip_value(j);
 }
 
@@ -397,10 +443,44 @@ int model_parse_names(Model *m, const char *s, int n, char *err, int errlen) {
     memset(m->species, 0, sizeof m->species);
     memset(m->abilities, 0, sizeof m->abilities);
     memset(m->natures, 0, sizeof m->natures);
+    memset(m->move_names, 0, sizeof m->move_names);
+    memset(m->item_names, 0, sizeof m->item_names);
+    memset(m->type_names, 0, sizeof m->type_names);
     m->species_count = 0;
     m->ability_count = 0;
     m->nature_count = 0;
+    m->move_name_count = 0;
+    m->item_name_count = 0;
+    m->type_name_count = 0;
     if (!foreach_field(&j, names_field, m)) {
+        copy_err(&j, err, errlen);
+        return 0;
+    }
+    return finish(&j, err, errlen);
+}
+
+static int fav_id(Json *j, int index, void *ud) {
+    Model *m = ud;
+    char id[ID_W];
+    (void)index;
+    if (json_peek(j) != '"') return json_skip_value(j);
+    if (json_string(j, id, (int)sizeof id) != 1) return 0;
+    for (int i = 0; i < m->pkm_count; i++) {
+        if (m->pkm[i].id[0] && strcmp(m->pkm[i].id, id) == 0) m->pkm[i].favorite = 1;
+    }
+    return 1;
+}
+
+static int fav_field(Json *j, const char *key, void *ud) {
+    if (!strcmp(key, "ids")) return foreach_array(j, fav_id, ud);
+    return json_skip_value(j);
+}
+
+int model_parse_favorites(Model *m, const char *s, int n, char *err, int errlen) {
+    Json j;
+    json_init(&j, s, n);
+    for (int i = 0; i < m->pkm_count; i++) m->pkm[i].favorite = 0;
+    if (!foreach_field(&j, fav_field, m)) {
         copy_err(&j, err, errlen);
         return 0;
     }

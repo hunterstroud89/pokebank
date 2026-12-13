@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using PKHeX.Core;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -431,7 +432,7 @@ PKM? Load(string id)
 }
 
 app.MapGet("/", () => new { service = "pkmaker", pkhex = typeof(PKM).Assembly.GetName().Version?.ToString(), outDir, vaultUrl,
-    endpoints = new[] { "GET /health", "GET /games", "GET /gamedata?version=&species=&form=", "GET /species", "GET /pkm", "GET /pkm/{id}", "GET /pkm/{id}/file", "POST /create", "PATCH /pkm/{id}", "DELETE /pkm/{id}", "POST /push", "GET/PUT /meta", "POST /import?name=&box=", "PUT /pkm/{id}/markings", "GET /export?path=", "GET /export-save?save=&box=&slot=" } });
+    endpoints = new[] { "GET /health", "GET /games", "GET /gamedata?version=&species=&form=", "GET /species", "GET /pkm", "GET /pkm/{id}", "GET /pkm/{id}/file", "POST /create", "PATCH /pkm/{id}", "DELETE /pkm/{id}", "POST /push", "GET/PUT /meta", "GET/PUT /favorites", "POST /import?name=&box=", "PUT /pkm/{id}/markings", "GET /export?path=", "GET /export-save?save=&box=&slot=" } });
 app.MapGet("/health", () => Results.Ok(new { ok = true }));
 // Games grouped by generation, with the PKM file format each one writes.
 app.MapGet("/games", () => Games.GroupBy(g => g.Gen).OrderBy(g => g.Key).Select(g => new
@@ -640,6 +641,68 @@ app.MapPut("/meta", async (HttpRequest req) =>
     await File.WriteAllTextAsync(tmp, text);
     File.Move(tmp, metaFile, true);
     return Results.Ok(new { saved = true });
+});
+
+// Favorite marks for the 3DS client. Stored in the same meta file as wallpapers,
+// under "favorites", so a toggle cannot wipe box colours.
+var metaGate = new object();
+static string? MetaString(JsonNode? node) =>
+    node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+JsonObject ReadMeta()
+{
+    if (!File.Exists(metaFile)) return new JsonObject();
+    try { return JsonNode.Parse(File.ReadAllText(metaFile)) as JsonObject ?? new JsonObject(); }
+    catch { return new JsonObject(); }
+}
+void WriteMeta(JsonObject obj)
+{
+    var tmp = metaFile + ".tmp";
+    File.WriteAllText(tmp, obj.ToJsonString());
+    File.Move(tmp, metaFile, true);
+}
+app.MapGet("/favorites", () =>
+{
+    JsonObject meta;
+    lock (metaGate) meta = ReadMeta();
+    var ids = new List<string>();
+    if (meta["favorites"] is JsonArray list)
+        foreach (var node in list)
+        {
+            var id = MetaString(node);
+            if (!string.IsNullOrEmpty(id)) ids.Add(id);
+        }
+    return Results.Ok(new { ids });
+});
+app.MapPut("/favorites", async (HttpRequest req) =>
+{
+    JsonDocument doc;
+    try { doc = await JsonDocument.ParseAsync(req.Body); }
+    catch { return Results.BadRequest(new { error = "invalid JSON" }); }
+    using (doc)
+    {
+        if (!doc.RootElement.TryGetProperty("id", out var idEl) || idEl.ValueKind != JsonValueKind.String)
+            return Results.BadRequest(new { error = "id required" });
+        var id = idEl.GetString() ?? "";
+        if (id.Length == 0 || id.Length > 40 || id.Any(c => !(char.IsLetterOrDigit(c) || c == '-' || c == '_')))
+            return Results.BadRequest(new { error = "bad id" });
+        var on = doc.RootElement.TryGetProperty("on", out var onEl) && onEl.ValueKind == JsonValueKind.True;
+        lock (metaGate)
+        {
+            var meta = ReadMeta();
+            JsonArray list;
+            if (meta["favorites"] is JsonArray existing) list = existing;
+            else
+            {
+                list = new JsonArray();
+                meta["favorites"] = list;
+            }
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (MetaString(list[i]) == id) list.RemoveAt(i);
+            if (on) list.Add(JsonValue.Create(id));
+            WriteMeta(meta);
+        }
+        return Results.Ok(new { id, on });
+    }
 });
 
 // Import a .pk*/.ek* file: validate with PKHeX, store it in external-pkms, rescan PKVault and place it in a box.
