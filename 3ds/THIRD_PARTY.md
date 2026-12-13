@@ -9,7 +9,9 @@
 - `source/core/chime.cpp` — the five synthesized UI tones (move, select, back, error, notify), including the bell envelope and the low-pass
 - `source/app/sound.cpp` — ndsp playback with two lanes per effect so a repeat does not click
 
-The rounded summary card, buttons, and cursor ring follow `source/app/ui.cpp` (`fillShape`, `drawButtonBody`, `drawFocus`) using citro2d rectangles and circles instead of 3dsDL's icon atlas. The M PLUS Rounded font files in that project are SIL Open Font License; this client keeps the public-domain font8x8 bitmap so the host preview and the console draw the same text. No 3dsDL image files are copied into this tree.
+The rounded summary card, buttons, and cursor ring follow `source/app/ui.cpp` (`fillShape`, `drawButtonBody`, `drawFocus`). Corners are a small antialiased circle mask, not citro2d's procedural circle and not 3dsDL's `icons.png` atlas. No 3dsDL image files are copied into this tree.
+
+Text is a 12px and 16px bitmap of Rounded M+ 1c Medium, rasterized once so the console and the host preview draw the same glyphs at 1:1 pixels (nearest filter, no scale-up). The bitmaps stay under the SIL Open Font License; see `third_party/MPLUSRounded1c-OFL.txt`. `third_party/font8x8_basic.h` is unused. The gear, star, folder, and info marks in `source/icon.c` are original drawings.
 
 ## Other
 

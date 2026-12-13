@@ -157,22 +157,60 @@ void draw_sprite(int x, int y, int w, int h, const Sprite *sp) {
     }
 }
 
+void draw_rgba(int x, int y, int w, int h, const uint8_t *rgba, int src_w, int src_h) {
+    int sw, sh;
+    uint8_t *base;
+    if (!rgba || src_w <= 0 || src_h <= 0 || w <= 0 || h <= 0) return;
+    base = fb(&sw, &sh);
+    for (int yy = 0; yy < h; yy++) {
+        int sy = yy * src_h / h;
+        int dy = y + yy;
+        if (dy < 0 || dy >= sh) continue;
+        for (int xx = 0; xx < w; xx++) {
+            int sx = xx * src_w / w;
+            int dx = x + xx;
+            const uint8_t *s;
+            uint32_t c;
+            if (dx < 0 || dx >= sw) continue;
+            s = rgba + (sy * src_w + sx) * 4;
+            c = (uint32_t)s[0] | ((uint32_t)s[1] << 8) | ((uint32_t)s[2] << 16) | ((uint32_t)s[3] << 24);
+            blend(base + (dy * sw + dx) * 4, c);
+        }
+    }
+}
+
 void draw_text(int x, int y, int scale, uint32_t color, const char *text) {
     const char *p = text ? text : "";
+    int aw = 0, ah = 0;
+    const unsigned char *atlas = font_atlas(&aw, &ah);
     int sw, sh;
     int x0 = x;
+    unsigned sr = color & 255;
+    unsigned sg = (color >> 8) & 255;
+    unsigned sb = (color >> 16) & 255;
+    unsigned sa = (color >> 24) & 255;
     fb(&sw, &sh);
-    if (scale < 1) scale = 1;
+    if (!atlas || scale < 1) return;
     while (x0 < sw) {
-        const unsigned char *g = NULL;
-        if (!font_next(&p, &g, NULL) || !g) break;
-        for (int row = 0; row < 8; row++) {
-            unsigned bits = g[row];
-            for (int col = 0; col < 8; col++) {
-                if ((bits >> col) & 1) draw_fill(x0 + col * scale, y + row * scale, scale, scale, color);
+        int index = 0;
+        const FontGlyph *g;
+        if (!font_next(&p, &index)) break;
+        g = font_glyph(index, scale);
+        for (int row = 0; row < g->h; row++) {
+            int dy = y + g->top + row;
+            if (dy < 0 || dy >= sh) continue;
+            for (int col = 0; col < g->w; col++) {
+                int dx = x0 + g->left + col;
+                unsigned cov;
+                uint32_t c;
+                if (dx < 0 || dx >= sw) continue;
+                cov = atlas[(g->y + row) * aw + g->x + col];
+                if (!cov) continue;
+                c = sr | (sg << 8) | (sb << 16) | ((cov * sa / 255) << 24);
+                blend(fb(&sw, &sh) + (dy * sw + dx) * 4, c);
             }
         }
-        x0 += 8 * scale;
+        x0 += g->advance;
     }
 }
 

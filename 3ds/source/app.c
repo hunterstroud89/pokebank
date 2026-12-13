@@ -13,8 +13,10 @@
 #include "draw.h"
 #include "font.h"
 #include "http.h"
+#include "icon.h"
 #include "model.h"
 #include "sound.h"
+#include "version.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -47,6 +49,12 @@
 #define HINT_Y 166
 #define HINT_H 26
 #define TAB_Y 208
+#define STAR_X 200
+#define STAR_Y 6
+#define STAR_S 22
+#define GEAR_X 288
+#define GEAR_Y 4
+#define GEAR_S 24
 #define TAB_H 32
 #define TAB_W 126
 #define JSON_MAX (6 * 1024 * 1024)
@@ -83,6 +91,22 @@ static const struct { int id; const char *name; } GAMES[] = {
 };
 
 static const char *STAT_LBL[6] = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
+static uint8_t gear_px[GEAR_S * GEAR_S * 4];
+static uint8_t star_on[STAR_S * STAR_S * 4];
+static uint8_t star_off[STAR_S * STAR_S * 4];
+static uint8_t folder_px[16 * 16 * 4];
+static uint8_t info_px[16 * 16 * 4];
+static int icons_ready;
+
+static void ensure_icons(void) {
+    if (icons_ready) return;
+    icon_gear(gear_px, GEAR_S);
+    icon_star(star_on, STAR_S, 1);
+    icon_star(star_off, STAR_S, 0);
+    icon_folder(folder_px, 16);
+    icon_info(info_px, 16);
+    icons_ready = 1;
+}
 
 static struct {
     Model live;
@@ -586,7 +610,7 @@ void app_handle_input(const Input *in) {
         }
         if (in->touch) {
             for (int i = 0; i < 4; i++) {
-                if (hit(in, 8, 28 + i * 44, 304, 36)) activate_setting(i);
+                if (hit(in, 8, 24 + i * 40, 304, 34)) activate_setting(i);
             }
         }
         if ((in->down & BTN_Y) && g.host[0]) g.job = JOB_ALL;
@@ -603,7 +627,7 @@ void app_handle_input(const Input *in) {
         open_menu();
         return;
     }
-    if ((in->down & BTN_SELECT) || hit(in, 286, 6, 28, 28)) {
+    if ((in->down & BTN_SELECT) || hit(in, GEAR_X, GEAR_Y, GEAR_S, GEAR_S)) {
         open_settings();
         sound_play(SND_SELECT);
         return;
@@ -641,8 +665,7 @@ void app_handle_input(const Input *in) {
         }
         hint_box(2, 3, &x, &w);
         if (hit(in, x, HINT_Y, w, HINT_H)) shift_view(1);
-        if (in->down & BTN_A) request_fav();
-        else if (hit(in, 16, 12, 40, 40)) request_fav();
+        if (hit(in, STAR_X - 4, STAR_Y - 2, STAR_S + 8, STAR_S + 8)) request_fav();
         if (in->down & BTN_B) sound_play(SND_BACK);
     }
     if (g.live.box_count <= 0 && !g.fav_view) return;
@@ -941,15 +964,22 @@ static void backdrop(int bottom) {
 
 static void label_at(int x, int y, int w, int h, const char *text, uint32_t color) {
     int tw = font_width_px(text, 1);
+    int th = font_line_px(1);
     int tx = x + (w - tw) / 2;
-    int ty = y + (h - 8) / 2;
+    int ty = y + (h - th) / 2;
     if (tx < x + 2) tx = x + 2;
+    if (ty < y) ty = y;
     draw_text(tx, ty, 1, color, text);
 }
 
+static void plate(int x, int y, int w, int h, int radius, uint32_t fill) {
+    draw_round(x, y + 2, w, h, radius, SHADOW);
+    draw_round(x - 1, y - 1, w + 2, h + 2, radius + 1, PK_RGBA(176, 210, 220, 255));
+    draw_round(x, y, w, h, radius, fill);
+}
+
 static void button_at(int x, int y, int w, int h, const char *text) {
-    draw_round(x, y + 1, w, h, 8, SHADOW);
-    draw_round(x, y, w, h, 8, WHITE);
+    plate(x, y, w, h, 12, WHITE);
     label_at(x, y, w, h, text, INK_BUTTON);
 }
 
@@ -960,15 +990,9 @@ static void tab_at(int x, const char *text) {
 }
 
 static void gear_at(void) {
-    int cx = 300, cy = 18;
-    draw_circle(cx, cy, 11, WHITE);
-    draw_circle(cx, cy, 7, ACCENT);
-    draw_circle(cx, cy, 3, WHITE);
-    draw_fill(cx - 1, cy - 11, 3, 4, ACCENT);
-    draw_fill(cx - 1, cy + 8, 3, 4, ACCENT);
-    draw_fill(cx - 11, cy - 1, 4, 3, ACCENT);
-    draw_fill(cx + 8, cy - 1, 4, 3, ACCENT);
-    draw_text(258, 14, 1, INK_SOFT, "SEL");
+    ensure_icons();
+    draw_rgba(GEAR_X, GEAR_Y, GEAR_S, GEAR_S, gear_px, GEAR_S, GEAR_S);
+    draw_text(GEAR_X - font_width_px("SEL", 1) - 4, GEAR_Y + 4, 1, INK_SOFT, "SEL");
 }
 
 static void draw_slot(int slot) {
@@ -980,17 +1004,16 @@ static void draw_slot(int slot) {
         draw_round(x, y, SLOT_W, SLOT_H, 8, SLOT_EMPTY);
         return;
     }
-    draw_round(x, y + 1, SLOT_W, SLOT_H, 8, SHADOW);
-    draw_round(x, y, SLOT_W, SLOT_H, 8, WHITE);
-    if (g.sprites[slot].ready) draw_sprite(x + (SLOT_W - 28) / 2, y + 2, 28, 28, &g.sprites[slot]);
+    plate(x, y, SLOT_W, SLOT_H, 8, WHITE);
+    if (g.sprites[slot].ready) draw_sprite(x + (SLOT_W - 32) / 2, y + 1, 32, 32, &g.sprites[slot]);
     else {
         char dex[12];
         if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "#%03d", p->species);
         else snprintf(dex, sizeof dex, "#%d", p->species);
         draw_text(x + 8, y + 12, 1, INK, dex);
     }
-    if (p->shiny) draw_fill(x + SLOT_W - 10, y + 3, 6, 6, GOLD);
-    if (p->favorite) draw_fill(x + 3, y + 3, 6, 6, ACCENT);
+    if (p->shiny) draw_fill(x + SLOT_W - 8, y + 3, 5, 5, GOLD);
+    if (p->favorite) draw_rgba(x + 2, y + 2, 9, 9, star_on, STAR_S, STAR_S);
 }
 
 static void draw_box_top(void) {
@@ -1003,18 +1026,18 @@ static void draw_box_top(void) {
     tw = font_width_px(title, 2);
     if (tw > 220) tw = font_width_px(title, 1);
     x = 200 - (tw > 220 ? font_width_px(title, 1) : tw) / 2;
-    draw_circle(x - 18, 16, 9, WHITE);
-    draw_text(x - 22, 12, 1, INK_STRONG, "<");
-    draw_text(x, 6, tw > 220 ? 1 : 2, INK_STRONG, title);
-    draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 10, 16, 9, WHITE);
-    draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 6, 12, 1, INK_STRONG, ">");
+    draw_circle(x - 16, 14, 10, WHITE);
+    draw_text(x - 20, 8, 1, INK_STRONG, "<");
+    draw_text(x, 2, tw > 220 ? 1 : 2, INK_STRONG, title);
+    draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 8, 14, 10, WHITE);
+    draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 4, 8, 1, INK_STRONG, ">");
     if (g.fav_view) {
         int pages = fav_pages();
         if (pages > 1) snprintf(meta, sizeof meta, "%d marked  %d/%d", filled, g.fav_page + 1, pages);
         else snprintf(meta, sizeof meta, "%d marked", filled);
     }
     else snprintf(meta, sizeof meta, "%d of 30", filled);
-    draw_text(392 - font_width_px(meta, 1), 30, 1, INK_SOFT, meta);
+    draw_text(392 - font_width_px(meta, 1), 26, 1, INK_SOFT, meta);
     if (!g.live.loaded) {
         draw_text(16, 100, 1, INK_SOFT, "Waiting for the server.");
         return;
@@ -1029,8 +1052,8 @@ static void draw_box_top(void) {
     draw_slot(g.cursor);
     if (g.holding && g.held.ready) {
         int hx = sx + (SLOT_W - 32) / 2;
-        int hy = sy - 16;
-        if (hy < 36) hy = 36;
+        int hy = sy - 36;
+        if (hy < 8) hy = 8;
         draw_sprite(hx, hy, 32, 32, &g.held);
     }
     if (g.sprite_note) draw_text(8, 222, 1, INK_SOFT, "Some sprites did not load.");
@@ -1063,11 +1086,10 @@ static void draw_summary(const Pkm *p) {
     const char *tn;
     int scale = 1;
     int y;
-    draw_round(8, 5, 304, 148, 8, SHADOW);
-    draw_round(8, 4, 304, 148, 8, WHITE);
+    plate(8, 4, 304, 142, 10, WHITE);
     gear_at();
-    draw_round(250, 14, 8, 5, 2, g.page == 0 ? ACCENT : TRACK);
-    draw_round(262, 14, 5, 5, 2, g.page == 1 ? ACCENT : TRACK);
+    draw_round(232, 12, 8, 5, 2, g.page == 0 ? ACCENT : TRACK);
+    draw_round(244, 12, 5, 5, 2, g.page == 1 ? ACCENT : TRACK);
     if (!p) {
         draw_text(20, 48, 2, INK_STRONG, g.fav_view && fav_count() == 0 ? "No favorites" : "Empty slot");
         if (g.fav_view && fav_count() > 0 && fav_pages() > 1)
@@ -1076,25 +1098,28 @@ static void draw_summary(const Pkm *p) {
             snprintf(line, sizeof line, "Favorite %d of %d", g.cursor + 1, fav_count());
         else snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
         draw_text(20, 72, 1, INK_SOFT, line);
-        if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Press A on a Pokemon.");
+        if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Touch the star on a Pokemon.");
         return;
     }
+    ensure_icons();
+    draw_rgba(STAR_X, STAR_Y, STAR_S, STAR_S, p->favorite ? star_on : star_off, STAR_S, STAR_S);
     if (g.cursor >= 0 && g.cursor < 30 && g.sprites[g.cursor].ready &&
         !(g.holding && !g.fav_view && g.box_index == g.hold_box && g.cursor == g.hold_slot)) {
-        draw_sprite(16, 14, 34, 34, &g.sprites[g.cursor]);
+        draw_sprite(14, 8, 32, 32, &g.sprites[g.cursor]);
     }
     show_name(p, name, (int)sizeof name);
-    if (font_width_px(name, 2) <= 160) scale = 2;
-    draw_text(56, 10, scale, INK_STRONG, name);
-    if (p->shiny) draw_text(56 + font_width_px(name, scale) + 6, 12, 1, GOLD, "Shiny");
+    if (font_width_px(name, 2) <= 140) scale = 2;
+    draw_text(50, 6, scale, INK_STRONG, name);
+    if (p->shiny) draw_text(50 + font_width_px(name, scale) + 6, 8, 1, GOLD, "Shiny");
     sp = species_name(p->species);
     snprintf(line, sizeof line, "%s  Lv %d  %s", sp ? sp : "", p->level, gender_short(p->gender));
-    draw_text(56, 28, 1, sp ? ACCENT : INK, line[0] == ' ' ? line + 2 : line);
+    draw_text(50, 28, 1, sp ? ACCENT : INK, line[0] == ' ' ? line + 2 : line);
     tn = (p->type_count > 0) ? type_name(p->types[0]) : NULL;
     if (tn) {
-        int pw = font_width_px(tn, 1) + 12;
-        draw_round(56, 42, pw, 14, 7, GOLD);
-        draw_text(62, 45, 1, INK_STRONG, tn);
+        int pw = font_width_px(tn, 1) + 16;
+        int th = font_line_px(1);
+        draw_round(50, 46, pw, th + 4, (th + 4) / 2, GOLD);
+        draw_text(58, 48, 1, INK_STRONG, tn);
     }
     if (g.page == 0) {
         char abil[40];
@@ -1103,13 +1128,13 @@ static void draw_summary(const Pkm *p) {
             ab = g.live.abilities[p->ability];
         if (ab) snprintf(abil, sizeof abil, "%s%s", ab, p->hidden_ability ? "*" : "");
         else snprintf(abil, sizeof abil, "-");
-        y = 64;
+        y = 66;
         fact(18, y, "Nature", nature_name(p->nature));
         fact(168, y, "Origin", p->version >= 0 ? game_name(p->version) : "-");
-        y += 14;
+        y += 16;
         fact(18, y, "Ability", abil);
         fact(168, y, "Item", item_name(p->held_item));
-        y += 14;
+        y += 16;
         fact(18, y, "OT", p->ot[0] ? p->ot : "-");
         if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "%03d", p->species);
         else snprintf(dex, sizeof dex, "%d", p->species);
@@ -1120,16 +1145,16 @@ static void draw_summary(const Pkm *p) {
             int col = i % 2;
             int row = i / 2;
             int cx = 18 + col * 146;
-            int cy = 108 + row * 18;
+            int cy = 112 + row * 16;
             snprintf(chip, sizeof chip, "%s", mv ? mv : "-");
-            draw_round(cx, cy, 136, 16, 5, PK_RGBA(244, 251, 252, 255));
-            draw_text(cx + 6, cy + 4, 1, INK_STRONG, chip);
+            draw_round(cx, cy, 136, 16, 6, PK_RGBA(236, 247, 250, 255));
+            draw_text(cx + 6, cy + 1, 1, INK_STRONG, chip);
         }
     } else {
-        draw_text(18, 62, 1, ACCENT, "Individual");
-        draw_text(168, 62, 1, ACCENT, "Effort");
+        draw_text(18, 64, 1, ACCENT, "Individual");
+        draw_text(168, 64, 1, ACCENT, "Effort");
         for (int i = 0; i < 6; i++) {
-            int sy = 74 + i * 12;
+            int sy = 78 + i * 10;
             stat_bar(18, sy, STAT_LBL[i], p->has_ivs ? p->ivs[i] : 0, 31, IV_BAR);
             stat_bar(168, sy, STAT_LBL[i], p->has_evs ? p->evs[i] : 0, 252, EV_BAR);
         }
@@ -1168,36 +1193,42 @@ static void draw_view_bottom(void) {
     } else {
         draw_summary(p);
     }
-    if (g.message[0]) draw_text(12, 154, 1, COL_ERR, g.message);
+    if (g.message[0]) draw_text(12, 150, 1, COL_ERR, g.message);
     draw_hints();
 }
 
 static void draw_menu(void) {
     static const char *rows[4] = {"Boxes", "Pokedex", "Favorites", "Settings"};
     static const char *subs[4] = {"Box list", "Caught in the bank", "Marked Pokemon", "Server and quit"};
-    draw_text(118, 8, 2, INK_STRONG, "Menu");
-    draw_text(16, 14, 1, INK_SOFT, "START");
+    ensure_icons();
+    draw_text(16, 8, 1, INK_SOFT, "START");
+    draw_text(118, 4, 2, INK_STRONG, "Menu");
     for (int i = 0; i < 4; i++) {
         int y = 36 + i * 44;
         int on = i == g.menu_row;
-        draw_round(12, y + 1, 296, 38, 8, SHADOW);
-        draw_round(12, y, 296, 38, 8, on ? PK_RGBA(220, 248, 246, 255) : WHITE);
+        plate(12, y, 296, 38, 10, on ? PK_RGBA(220, 248, 246, 255) : WHITE);
         if (on) draw_fill(12, y + 8, 4, 22, ACCENT);
-        draw_text(28, y + 6, 1, INK_STRONG, rows[i]);
-        draw_text(28, y + 20, 1, INK_SOFT, subs[i]);
+        if (i == 0) draw_rgba(24, y + 11, 16, 16, folder_px, 16, 16);
+        else if (i == 1) draw_rgba(24, y + 11, 16, 16, info_px, 16, 16);
+        else if (i == 2) draw_rgba(24, y + 11, 16, 16, star_on, STAR_S, STAR_S);
+        else draw_rgba(24, y + 11, 16, 16, gear_px, GEAR_S, GEAR_S);
+        draw_text(48, y + 4, 1, INK_STRONG, rows[i]);
+        draw_text(48, y + 18, 1, INK_SOFT, subs[i]);
     }
     draw_text(120, 220, 1, INK_SOFT, "B  Close");
 }
 
 static void draw_settings(void) {
     static const char *rows[4] = {"Change server", "Transfer from game (soon)", "Quit", "Back"};
-    draw_text(16, 6, 1, INK_STRONG, "Settings");
+    draw_text(16, 4, 1, INK_STRONG, "Settings");
+    draw_text(120, 4, 1, ACCENT, APP_VERSION_LABEL);
     for (int i = 0; i < 4; i++) {
-        int y = 28 + i * 44;
+        int y = 24 + i * 40;
         int on = i == g.settings_row;
-        draw_round(8, y, 304, 36, 8, on ? GOLD : WHITE);
-        draw_text(16, y + 14, 1, on ? INK_STRONG : INK, rows[i]);
+        plate(8, y, 304, 34, 10, on ? GOLD : WHITE);
+        draw_text(18, y + 10, 1, on ? INK_STRONG : INK, rows[i]);
     }
+    draw_text(16, 192, 1, INK_STRONG, APP_VERSION_LABEL);
     draw_text(16, 214, 1, INK_SOFT, "A select    B back");
 }
 
@@ -1244,9 +1275,10 @@ static void draw_top_chrome(void) {
     }
     if (g.screen == SCR_SETTINGS) {
         draw_text(16, 16, 2, INK_STRONG, "Settings");
-        draw_text(16, 48, 1, INK_SOFT, "Server");
-        draw_text(16, 64, 1, INK_STRONG, g.host[0] ? g.host : "Not set");
-        draw_text(16, 96, 1, INK_SOFT, "Saved as 3ds/pokebank/config.ini.");
+        draw_text(16, 42, 1, ACCENT, APP_VERSION_LABEL);
+        draw_text(16, 68, 1, INK_SOFT, "Server");
+        draw_text(16, 84, 1, INK_STRONG, g.host[0] ? g.host : "Not set");
+        draw_text(16, 112, 1, INK_SOFT, "Saved as 3ds/pokebank/config.ini.");
         return;
     }
     if (g.screen == SCR_TRANSFER) {
@@ -1290,6 +1322,7 @@ static void draw_bottom_chrome(void) {
 }
 
 void app_draw(void) {
+    ensure_icons();
     draw_top_chrome();
     draw_bottom_chrome();
 }

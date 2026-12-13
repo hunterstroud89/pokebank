@@ -28,7 +28,7 @@ The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELE
 | L / R | Previous / next box. In Favorites, the same buttons turn the page when more than 30 are marked. The sprite row reloads. Touch **Prev** and **Next** do the same. |
 | X | Flip the summary card between the info page and the IV/EV page. The corner tab is also a touch button, and its label names the other page. |
 | Y | Pick up the selected Pokémon. While it is held, **A** drops it (or swaps if the slot is full) and **B** cancels. The right corner tab does the same as Y. |
-| A | On a box, toggle that Pokémon as a favorite. Touch the portrait to do the same. On the first run, A types the server address. |
+| A | Drop a Pokémon you are holding. While browsing, A does nothing, so it cannot favorite by accident. On the first run, A types the server address. |
 | B | Cancel a move, or go back from a menu. |
 | START | Menu: Boxes, Pokédex, Favorites, Settings. On the first-run screen, START quits. |
 | SELECT | Settings. Quit is a settings row. |
@@ -55,6 +55,8 @@ A favorite is stored by pkmaker, not by PKVault (PKVault has no favorite field):
 The ids are kept in the existing meta file under `favorites`, next to box wallpapers. `PUT /api/maker/meta` keeps that list when the web UI saves a wallpaper, so an open browser cannot erase a mark made on the 3DS. nginx already forwards `/api/maker/` to pkmaker. Rebuild and restart the pkmaker container on Zima so this route exists. Until then, moves still work and a favorite toggle shows the HTTP error.
 
 The menu's **Favorites** entry shows only marked Pokémon, 30 at a time. L and R turn the page when there are more. **Boxes** returns to the normal grid. **Pokédex** lists species that are actually in the bank.
+
+A favorite is the star on the summary header. Touch it to mark or unmark the Pokémon on screen. A does not toggle it. Settings shows the installed version, `PokeBank 3DS v0.2.2`.
 
 ## Sprites
 

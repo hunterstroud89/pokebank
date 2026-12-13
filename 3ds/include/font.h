@@ -1,13 +1,24 @@
 /* PokéBank 3DS client.
  * Copyright (C) 2026 the PokéBank contributors.
  * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Glyph bitmaps are OFL; see source/font_data.c.
  */
 #ifndef POKEBANK_FONT_H
 #define POKEBANK_FONT_H
 
-/* Returns 1 and advances *text by one glyph. index is the atlas slot. */
-int font_next(const char **text, const unsigned char **glyph, int *index);
+typedef struct FontGlyph {
+    unsigned short x, y, w, h;
+    short advance;
+    short left;
+    short top;
+} FontGlyph;
+
+/* Scale 1 is the 12px face. Scale 2 is the 16px face, not a stretched copy. */
+int font_next(const char **text, int *index);
+const FontGlyph *font_glyph(int index, int scale);
+const unsigned char *font_atlas(int *w, int *h);
+int font_line_px(int scale);
 int font_width_px(const char *text, int scale);
-const unsigned char *font_bytes(int index);
 
 #endif
