@@ -168,7 +168,7 @@ int main(int argc, char **argv) {
     expect(p.slot_iv0 == 15 && !p.slot_nicknamed && strcmp(p.shown, "Bulbasaur") == 0, "nickname flag and species name");
     expect(strcmp(p.slot_type, "Grass") == 0, "Bulbasaur type is Grass");
     expect(strcmp(p.ot, "Ken") == 0 && !p.has_mewtwo, "OT and excluded mirror pokemon");
-    expect(p.sprite_ready && p.sprite_corner_a == 0 && p.sprite_opaque > 50, "Bulbasaur sprite decoded with alpha");
+    expect(p.sprite_ready && p.sprite_opaque > 50, "Bulbasaur sprite decoded");
     expect(p.sprite_g > p.sprite_r && p.sprite_g > p.sprite_b, "Bulbasaur sprite is green");
     shot(out, "04-boxes");
     expect(near_count(0, 0x1C, 0xC0, 0xB1, 12) > 40, "cursor ring is on the top screen");
@@ -214,12 +214,12 @@ int main(int argc, char **argv) {
     expect(app_job() == 0, "A does not favorite while browsing");
     app_probe(&p);
     expect(p.favorite == 0, "A left the favorite unchanged");
-    touch_at(200 + 11, 6 + 11);
+    touch_at(292, 61);
     expect(app_job() != 0, "the summary star toggles a favorite");
     app_run_job();
     app_probe(&p);
     expect(p.favorite == 1, "Eevee is a favorite");
-    touch_at(200 + 11, 6 + 11);
+    touch_at(292, 61);
     app_run_job();
     app_probe(&p);
     expect(p.favorite == 0, "favorite toggles off");

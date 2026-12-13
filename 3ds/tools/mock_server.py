@@ -109,7 +109,7 @@ def pokemon():
         mon(id="c", boxId=10, boxSlot=29, species=129, level=15, nature=6, version=27, gender=0,
             iVs=[0, 0, 0, 0, 0, 0]),
         mon(id="d", boxId="11", boxSlot=4, species=133, level=20, nature=13, version=25, gender=0,
-            iVs=[20, 20, 20, 20, 20, 20]),
+            iVs=[20, 20, 20, 20, 20, 20], moves=[3, 4, 5, 6]),
         mon(id="e", boxId=90, boxSlot=0, species=150, level=70, nature=13, version=24, gender=2,
             iVs=[31, 31, 31, 31, 31, 31]),
     ]
@@ -134,7 +134,7 @@ def names():
     abilities[65] = "Overgrow"
     return {
         "species": species,
-        "moves": ["", "Pound", "Karate Chop"],
+        "moves": ["", "Pound", "Karate Chop", "Thunderbolt", "Quick Attack", "Iron Tail", "Thunder Wave"],
         "natures": NATURES,
         "types": ["Normal", "Fighting"],
         "items": ["", "Master Ball"],

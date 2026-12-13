@@ -18,11 +18,11 @@ It opens on your Home boxes. You can move a Pokémon between slots and boxes, an
 
 On the first launch the software keyboard opens. Type the computer's address and the web UI port, for example `host:8090`. Do not type `http://`. An `https://` address is rejected.
 
-The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELECT (or the gear on the summary) and choose **Change server** to edit it. Use the same host and port you use for the web UI on your LAN. The login proxy in `deploy/pokehome.php` is not supported; point the 3DS at the UI port directly.
+The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELECT, or with START and then Settings, and choose **Change server** to edit it. Use the same host and port you use for the web UI on your LAN. The login proxy in `deploy/pokehome.php` is not supported; point the 3DS at the UI port directly.
 
 ## Updates
 
-After the boxes have loaded, the app asks GitHub once for `https://api.github.com/repos/hunterstroud89/pokebank/releases?per_page=10`. The check runs on a side thread with a short timeout, so a missing network or a rate limit does not block the box grid. Settings also has **Check for updates**. When a newer stable tag named `3ds-v*` is published, the row becomes **Update to vX.Y.Z** and a small dot appears on the gear.
+After the boxes have loaded, the app asks GitHub once for `https://api.github.com/repos/hunterstroud89/pokebank/releases?per_page=10`. The check runs on a side thread with a short timeout, so a missing network or a rate limit does not block the box grid. Settings also has **Check for updates**. When a newer stable tag named `3ds-v*` is published, the row becomes **Update to vX.Y.Z** and a small dot appears on the Settings row in the menu.
 
 Choosing that row downloads `PokeBank.cia` or `PokeBank.3dsx` from the release. An installed CIA is installed to the SD card with the AM service. A Homebrew Launcher `.3dsx` is written over the running path, or to `sdmc:/3ds/PokeBank/PokeBank.3dsx` when the launch path is not a `.3dsx`. Restart the app to use the new version. The console trust store cannot validate current public certificates, so this GitHub connection does not check the certificate. The bank connection is unchanged and still refuses `https://`.
 
@@ -32,13 +32,13 @@ Choosing that row downloads `PokeBank.cia` or `PokeBank.3dsx` from the release. 
 | --- | --- |
 | D-pad | Move the cursor on the top-screen box. From the left edge, Left opens the previous box. From the right edge, Right opens the next box. In Favorites those edges turn the page. |
 | L / R | Previous / next box. In Favorites, the same buttons turn the page when more than 30 are marked. The sprite row reloads. Touch **Prev** and **Next** do the same. |
-| X | Flip the summary card between the info page and the IV/EV page. The corner tab is also a touch button, and its label names the other page. |
+| X | Flip the summary card between the info page and the IV/EV page. The corner tab and the dots between the tabs do the same, and the tab label names the other page. |
 | Y | Pick up the selected Pokémon. While it is held, **A** drops it (or swaps if the slot is full) and **B** cancels. The right corner tab does the same as Y. |
 | A | Drop a Pokémon you are holding. While browsing, A does nothing, so it cannot favorite by accident. On the first run, A types the server address. |
 | B | Cancel a move, or go back from a menu. |
 | START | Menu: Boxes, Pokédex, Favorites, Settings. On the first-run screen, START quits. |
 | SELECT | Settings. Quit is a settings row. |
-| Touch | The bottom-screen buttons: previous box, menu, next box, the two corner tabs, the gear, menu rows, and settings rows. The box grid is on the top screen, which is not a touch screen. |
+| Touch | The bottom-screen buttons: previous box, menu, next box, the two corner tabs, the page dots, menu rows, and settings rows. The box grid is on the top screen, which is not a touch screen. |
 
 The box is a 6 by 5 grid on the top screen. The bottom screen is the summary: species, nickname, level, gender, shiny, nature, ability, OT, game of origin, held item, dex number, moves, and a second page of IVs and EVs.
 
@@ -62,7 +62,7 @@ The ids are kept in the existing meta file under `favorites`, next to box wallpa
 
 The menu's **Favorites** entry shows only marked Pokémon, 30 at a time. L and R turn the page when there are more. **Boxes** returns to the normal grid. **Pokédex** lists species that are actually in the bank.
 
-A favorite is the star on the summary header. Touch it to mark or unmark the Pokémon on screen. A does not toggle it. Settings shows the installed version, `PokeBank 3DS v0.2.3`.
+A favorite is the star on the summary header. Touch it to mark or unmark the Pokémon on screen. A does not toggle it. Settings shows the installed version, `PokeBank 3DS v0.2.4`.
 
 ## Sprites
 

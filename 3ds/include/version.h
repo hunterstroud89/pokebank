@@ -5,7 +5,7 @@
 #ifndef POKEBANK_VERSION_H
 #define POKEBANK_VERSION_H
 
-#define APP_VERSION "0.2.3"
+#define APP_VERSION "0.2.4"
 #define APP_VERSION_LABEL "PokeBank 3DS v" APP_VERSION
 
 #endif
