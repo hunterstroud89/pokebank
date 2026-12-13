@@ -1349,8 +1349,15 @@ function homeUrlK(k, sh, fem) { // the still HOME render for species/form key, o
   return `${DIR}sprites-home/${d}${st}.png`;
 }
 const aniKey = (k, sh) => k + (sh ? 's' : '');
-function aniUrlK(k, sh) { const key = aniKey(k, sh); return ANI && ANI[key] ? `${DIR}sprites-ani/${key}.gif` : ''; }
-function stillUrlK(k, sh) { const key = aniKey(k, sh); return STILL && STILL.b[key] ? `${DIR}sprites-ani-still/${key}.png` : ''; }
+/* a form with no animated sprite of its own (e.g. White-Striped Basculin, 550f2) uses its species' base sprite instead of the old one */
+const hasAni = key => !!(ANI && ANI[key]) || !!(STILL && STILL.b[key]);
+function baseKey(k, sh) {
+  if (!/f\d/.test(k)) return k;
+  const base = k.replace(/f\d+$/, '');
+  return hasAni(aniKey(k, sh)) || !hasAni(aniKey(base, sh)) ? k : base;
+}
+function aniUrlK(k0, sh) { const key = aniKey(baseKey(k0, sh), sh); return ANI && ANI[key] ? `${DIR}sprites-ani/${key}.gif` : ''; }
+function stillUrlK(k0, sh) { const key = aniKey(baseKey(k0, sh), sh); return STILL && STILL.b[key] ? `${DIR}sprites-ani-still/${key}.png` : ''; }
 /* what an <img> should show right now. role 'hero' = big view, 'still' = grids and lists. kind: 'pxa' animated pixel GIF, 'pxs' frozen first frame, 'hr' HOME render, '' old sprite */
 function pickSrc(role, k, sh, fem, spr, f) {
   f = f || {};
@@ -1378,25 +1385,36 @@ function syncImg(i) {
 }
 function syncAni() { document.querySelectorAll('img[data-k]').forEach(syncImg); }
 matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', syncAni);
-/* crisp whole-number scale: pick the step whose visible-Pokémon size is closest to the target for this kind of frame */
-const PX_STEPS = [1, 2, 3, 4, 5, 6];
+/* Round 9: natural relative sizes. Every pixel sprite in a view uses the same scale (its own canvas pixels), so small Pokémon stay
+   small next to big ones. The scale is a whole number when it fits (crisp), otherwise the largest that fits; it never goes above a gentle cap,
+   and the whole canvas always stays inside its frame, so nothing is blown up or clipped. */
 function pxFit(i) {
   if (!i.naturalWidth || !i.dataset.k) return;
-  const b = STILL && STILL.b[aniKey(i.dataset.k, +i.dataset.sh)];
-  const cw = b ? b[0] : i.naturalWidth, ch = b ? b[1] : i.naturalHeight, vw = b ? b[4] : cw, vh = b ? b[5] : ch;
+  const b = STILL && STILL.b[aniKey(baseKey(i.dataset.k, +i.dataset.sh), +i.dataset.sh)];
+  const cw = b ? b[0] : i.naturalWidth, ch = b ? b[1] : i.naturalHeight;
   const par = i.parentElement; if (!par) return;
   const fw = par.clientWidth, fh = par.clientHeight; if (!fw || !fh) return;
-  const frame = Math.min(fw, fh), big = (i.dataset.role || 'still') === 'hero';
-  const T = frame * (big ? 0.78 : 0.86); // target longer side of the visible Pokémon
-  const fit = PX_STEPS.filter(s => s * cw <= fw + 0.5 && s * ch <= fh + 0.5);
+  const big = (i.dataset.role || 'still') === 'hero';
+  const narrow = (window.innerWidth || 999) <= 700;
+  const inList = !!i.closest('.ptable');
+  let cap = big ? 2 : 1; // grids, lists and mini views never upscale past the sprite's own pixels; big views may use 2x
+  const fit = Math.min(fw / cw, fh / ch); // whole canvas must fit inside the frame
+  let s = Math.min(cap, fit);
+  if (s >= 1) { const w = Math.floor(s + 1e-6); if (w >= 1) s = w; } // whole-number upscale (1x, 2x) for crisp pixels
   i.style.setProperty('--cw', cw); i.style.setProperty('--ch', ch);
-  if (fit.length) {
-    const s = fit.reduce((a, c) => Math.abs(c * Math.max(vw, vh) - T) < Math.abs(a * Math.max(vw, vh) - T) ? c : a, fit[0]);
-    i.style.setProperty('--ps', s); i.classList.remove('pxfit');
-  } else { // bigger than its frame even at 1x: keep 1x as the layout size and let object-fit contain shrink it
-    i.style.setProperty('--ps', 1); i.classList.add('pxfit');
-  }
+  i.style.setProperty('--ps', +Math.max(s, 0.1).toFixed(3)); i.classList.remove('pxfit');
 }
+/* images already in the browser cache can finish before their load event is seen, so size any finished pixel sprite as soon as it is added */
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue;
+  const L = n.matches && n.matches('img.pxa, img.pxs') ? [n] : (n.querySelectorAll ? n.querySelectorAll('img.pxa, img.pxs') : []);
+  L.forEach(i => { if (i.complete) pxFit(i); }); } }).observe(document.documentElement, { childList: true, subtree: true });
+/* a frame can still have no size when its image finishes (hidden screen, table not laid out yet); re-check shortly after */
+const pxFitSoon = () => { document.querySelectorAll('img.pxa, img.pxs').forEach(i => { if (i.complete && !i.style.getPropertyValue('--ps')) pxFit(i); }); };
+[150, 600, 1500].forEach(t => setTimeout(pxFitSoon, t));
+document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && (i.classList.contains('pxa') || i.classList.contains('pxs'))) [150, 600].forEach(t => setTimeout(() => { if (!i.style.getPropertyValue('--ps')) pxFit(i); }, t)); }, true);
+if (window.ResizeObserver) { const pxRO = new ResizeObserver(es => es.forEach(en => en.target.querySelectorAll('img.pxa, img.pxs').forEach(i => { if (i.complete) pxFit(i); })));
+  const pxWatch = () => document.querySelectorAll('#grid .slot, .mini .g div, .ptable td.c-spr, .ptable tbody td:first-child, .sum-hero2 .sum-spr, .pkc-art, .hm-feat-art, .hm-rb-grid span').forEach(el => { if (!el.dataset.pxw) { el.dataset.pxw = '1'; pxRO.observe(el); } });
+  new MutationObserver(pxWatch).observe(document.documentElement, { childList: true, subtree: true }); pxWatch(); }
 document.addEventListener('load', e => { const i = e.target; if (i && i.tagName === 'IMG' && (i.classList.contains('pxa') || i.classList.contains('pxs'))) pxFit(i); }, true);
 let pxRz = 0;
 addEventListener('resize', () => { clearTimeout(pxRz); pxRz = setTimeout(() => document.querySelectorAll('img.pxa, img.pxs').forEach(pxFit), 120); });
