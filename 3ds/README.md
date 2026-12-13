@@ -62,7 +62,7 @@ The ids are kept in the existing meta file under `favorites`, next to box wallpa
 
 The menu's **Favorites** entry shows only marked Pokémon, 30 at a time. L and R turn the page when there are more. **Boxes** returns to the normal grid. **Pokédex** lists species that are actually in the bank.
 
-A favorite is the star on the summary header. Touch it to mark or unmark the Pokémon on screen. A does not toggle it. Settings shows the installed version, `PokeBank 3DS v0.2.3`.
+A favorite is the star on the summary header. Touch it to mark or unmark the Pokémon on screen. A does not toggle it. Settings shows the installed version, `PokeBank 3DS v0.2.4`.
 
 ## Sprites
 

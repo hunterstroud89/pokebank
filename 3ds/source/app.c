@@ -43,6 +43,10 @@
 #define BOT_A PK_RGBA(0xDF, 0xF7, 0xF3, 255)
 #define BOT_B PK_RGBA(0xE8, 0xFA, 0xF7, 255)
 #define SLOT_EMPTY PK_RGBA(0xE6, 0xF8, 0xF5, 255)
+#define STAGE PK_RGBA(0xEA, 0xFA, 0xF7, 255)
+#define SHINY_BG PK_RGBA(0xFB, 0xEE, 0xCB, 255)
+#define SHINY_INK PK_RGBA(0xA8, 0x74, 0x0F, 255)
+#define TYPE_BG PK_RGBA(0xE7, 0xF6, 0xF3, 255)
 #define TRACK PK_RGBA(0xD4, 0xEF, 0xE9, 255)
 #define IV_BAR ACCENT
 #define EV_BAR TEAL3
@@ -65,19 +69,21 @@
 #define BOLD 3
 #define BOLD_LG 4
 
-#define SLOT_W 60
-#define SLOT_H 34
-#define GAP_X 6
-#define GAP_Y 4
-#define GRID_Y0 48
-#define HINT_Y 166
-#define HINT_H 36
+#define SLOT_W 63
+#define SLOT_H 39
+#define GAP_X 3
+#define GAP_Y 3
+#define GRID_X0 4
+#define GRID_Y0 27
+#define NAV_Y 5
+#define NAV_H 28
 #define TAB_Y 209
-#define STAR_X 202
-#define STAR_Y 10
-#define STAR_S 18
-#define GEAR_X 280
-#define GEAR_Y 5
+#define STAR_X 283
+#define STAR_Y 53
+#define STAR_W 18
+#define STAR_H 17
+#define GEAR_X 281
+#define GEAR_Y 6
 #define GEAR_S 26
 #define TAB_H 31
 #define TAB_W 126
@@ -537,29 +543,8 @@ static void shift_view(int dir) {
 }
 
 static void slot_xy(int slot, int *x, int *y) {
-    int grid = 6 * SLOT_W + 5 * GAP_X;
-    int x0 = (400 - grid) / 2;
-    *x = x0 + (slot % 6) * (SLOT_W + GAP_X);
+    *x = GRID_X0 + (slot % 6) * (SLOT_W + GAP_X);
     *y = GRID_Y0 + (slot / 6) * (SLOT_H + GAP_Y);
-}
-
-/* Three controls: Prev and Next are equal, Menu is wider so START fits.
- * Two controls (Drop / Cancel) share the row evenly. */
-static void hint_box(int index, int count, int *x, int *w) {
-    if (count == 3) {
-        static const int widths[3] = {86, 116, 86};
-        int gap = 8;
-        int total = widths[0] + widths[1] + widths[2] + gap * 2;
-        int cursor = (320 - total) / 2;
-        for (int i = 0; i < index; i++) cursor += widths[i] + gap;
-        *x = cursor;
-        *w = widths[index];
-        return;
-    }
-    int gap = 8;
-    int bw = (320 - 16 - gap * (count - 1)) / count;
-    *w = bw;
-    *x = 8 + index * (bw + gap);
 }
 
 static int hit(const Input *in, int x, int y, int w, int h) {
@@ -819,30 +804,23 @@ void app_handle_input(const Input *in) {
         return;
     }
     if (g.holding) {
-        int x, w;
-        hint_box(0, 2, &x, &w);
-        if ((in->down & BTN_A) || hit(in, x, HINT_Y, w, HINT_H)) {
+        if ((in->down & BTN_A) || hit(in, 8, NAV_Y, 130, NAV_H)) {
             request_drop();
             return;
         }
-        hint_box(1, 2, &x, &w);
-        if ((in->down & BTN_B) || hit(in, x, HINT_Y, w, HINT_H)) {
+        if ((in->down & BTN_B) || hit(in, 144, NAV_Y, 130, NAV_H)) {
             cancel_hold();
             set_msg("Cancelled.");
             return;
         }
     } else {
-        int x, w;
-        hint_box(0, 3, &x, &w);
-        if (hit(in, x, HINT_Y, w, HINT_H)) shift_view(-1);
-        hint_box(1, 3, &x, &w);
-        if (hit(in, x, HINT_Y, w, HINT_H)) {
+        if (hit(in, 8, NAV_Y, 74, NAV_H)) shift_view(-1);
+        if (hit(in, 88, NAV_Y, 100, NAV_H)) {
             open_menu();
             return;
         }
-        hint_box(2, 3, &x, &w);
-        if (hit(in, x, HINT_Y, w, HINT_H)) shift_view(1);
-        if (hit(in, STAR_X - 4, STAR_Y - 2, STAR_S + 8, STAR_S + 8)) request_fav();
+        if (hit(in, 194, NAV_Y, 74, NAV_H)) shift_view(1);
+        if (hit(in, STAR_X, STAR_Y, STAR_W, STAR_H)) request_fav();
         if (in->down & BTN_B) sound_play(SND_BACK);
     }
     if (g.live.box_count <= 0 && !g.fav_view) return;
@@ -1246,8 +1224,7 @@ static void bottom_lip(int x, int y, int w, int h, int radius, uint32_t color) {
 
 /* 3dsDL drawButton: height >= 34 uses radius 9. White body, cool-grey bevel,
  * layered shadow, no dark stroke. Label is Bold 16, centred with the cap. */
-static void hint_button(int x, int y, int w, int h, const char *key, const char *label, int pressed) {
-    int cap_d = 20;
+static void hint_button(int x, int y, int w, int h, int cap_d, const char *key, const char *label, int pressed) {
     int bw = cap_w(key, cap_d);
     int lw = font_width_px(label, BOLD_LG);
     int gap = 6;
@@ -1293,24 +1270,50 @@ static void tab_key(int x, const char *key, const char *label, int right, int pr
 
 static void gear_at(void) {
     ensure_icons();
-    draw_circle(293, 18, 13, RING);
-    draw_circle(293, 18, 12, WHITE);
-    draw_rgba(286, 11, 14, 14, gear_px, 14, 14);
-    if (g.update_state == UPD_AVAILABLE) draw_circle(302, 9, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
-    draw_text(253, 18 - font_line_px(1) / 2 + 2, 1, INK_SOFT, "SEL");
+    draw_circle(294, 19, 13, RING);
+    draw_circle(294, 19, 12, WHITE);
+    draw_rgba(287, 12, 14, 14, gear_px, 14, 14);
+    if (g.update_state == UPD_AVAILABLE) draw_circle(GEAR_X + GEAR_S - 4, GEAR_Y + 4, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
+}
+
+static void blit_fit(const Sprite *sp, int box_w, int box_h, int cx, int cy) {
+    int dw, dh;
+    if (!sp || !sp->ready || sp->w < 1 || sp->h < 1 || box_w < 1 || box_h < 1) return;
+    if ((long)sp->w * box_h <= (long)sp->h * box_w) {
+        dh = box_h;
+        dw = (int)((long)sp->w * box_h / sp->h);
+    } else {
+        dw = box_w;
+        dh = (int)((long)sp->h * box_w / sp->w);
+    }
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+    draw_sprite(cx - dw / 2, cy - dh / 2, dw, dh, sp);
+}
+
+static void paint_cell(int x, int y, int selected, int occupied) {
+    int radius = 8;
+    if (selected) {
+        draw_round(x, y + 2, SLOT_W, SLOT_H, radius, PK_RGBA(0x6A, 0x88, 0x90, 22));
+        draw_round(x - 2, y - 2, SLOT_W + 4, SLOT_H + 4, radius + 2, ACCENT);
+        draw_round(x, y, SLOT_W, SLOT_H, radius, WHITE);
+    } else if (occupied) {
+        draw_round(x, y + 2, SLOT_W, SLOT_H, radius, PK_RGBA(0x6A, 0x88, 0x90, 22));
+        draw_round(x, y, SLOT_W, SLOT_H, radius, WHITE);
+    } else {
+        draw_round(x, y, SLOT_W, SLOT_H, radius, SLOT_EMPTY);
+    }
 }
 
 static void draw_slot(int slot) {
     const Pkm *p = shown(slot);
     int x, y;
     int hide = g.holding && !g.fav_view && g.box_index == g.hold_box && slot == g.hold_slot;
+    int occupied = p && !hide;
     slot_xy(slot, &x, &y);
-    if (!p || hide) {
-        draw_round(x, y, SLOT_W, SLOT_H, 8, SLOT_EMPTY);
-        return;
-    }
-    plate(x, y, SLOT_W, SLOT_H, 8, WHITE);
-    if (g.sprites[slot].ready) draw_sprite(x + (SLOT_W - 32) / 2, y + 1, 32, 32, &g.sprites[slot]);
+    paint_cell(x, y, slot == g.cursor, occupied);
+    if (!occupied) return;
+    if (g.sprites[slot].ready) blit_fit(&g.sprites[slot], SLOT_W - 8, SLOT_H - 3, x + SLOT_W / 2, y + SLOT_H / 2);
     else {
         char dex[12];
         if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "#%03d", p->species);
@@ -1325,24 +1328,23 @@ static void draw_box_top(void) {
     const Box *box = (!g.fav_view && g.live.box_count > 0) ? &g.live.boxes[g.box_index] : NULL;
     char title[48], meta[40];
     const char *name = g.fav_view ? "Favorites" : (box && box->name[0] ? box->name : "Box");
-    int tw, x, sx, sy;
+    int tw, sx, sy;
     int filled = g.fav_view ? fav_count() : box_filled(g.box_index);
     snprintf(title, sizeof title, "%s", name);
     tw = font_width_px(title, 2);
-    if (tw > 220) tw = font_width_px(title, 1);
-    x = 200 - (tw > 220 ? font_width_px(title, 1) : tw) / 2;
-    draw_circle(x - 16, 14, 10, WHITE);
-    draw_text(x - 20, 8, 1, INK_STRONG, "<");
-    draw_text(x, 2, tw > 220 ? 1 : 2, INK_STRONG, title);
-    draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 8, 14, 10, WHITE);
-    draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 4, 8, 1, INK_STRONG, ">");
+    if (tw > 240) {
+        tw = font_width_px(title, 1);
+        draw_text(200 - tw / 2, 13 - font_line_px(1) / 2, 1, INK_STRONG, title);
+    } else {
+        draw_text(200 - tw / 2, 13 - font_line_px(2) / 2, 2, INK_STRONG, title);
+    }
     if (g.fav_view) {
         int pages = fav_pages();
         if (pages > 1) snprintf(meta, sizeof meta, "%d marked  %d/%d", filled, g.fav_page + 1, pages);
         else snprintf(meta, sizeof meta, "%d marked", filled);
     }
     else snprintf(meta, sizeof meta, "%d of 30", filled);
-    draw_text(392 - font_width_px(meta, 1), 26, 1, INK_SOFT, meta);
+    draw_text(396 - font_width_px(meta, 1), 13 - font_line_px(1) / 2, 1, INK_SOFT, meta);
     if (!g.live.loaded) {
         draw_text(16, 100, 1, INK_SOFT, "Waiting for the server.");
         return;
@@ -1353,20 +1355,12 @@ static void draw_box_top(void) {
     }
     for (int slot = 0; slot < 30; slot++) draw_slot(slot);
     slot_xy(g.cursor, &sx, &sy);
-    draw_round(sx - 2, sy - 2, SLOT_W + 4, SLOT_H + 4, 10, FOCUS);
-    draw_slot(g.cursor);
     if (g.holding && g.held.ready) {
-        int hx = sx + (SLOT_W - 32) / 2;
-        int hy = sy - 36;
-        if (hy < 8) hy = 8;
-        draw_sprite(hx, hy, 32, 32, &g.held);
+        int hy = sy - 40;
+        if (hy < 24) hy = 24;
+        blit_fit(&g.held, 48, 36, sx + SLOT_W / 2, hy + 18);
     }
     if (g.sprite_note) draw_text(8, 222, 1, INK_SOFT, "Some sprites did not load.");
-}
-
-static void fact(int x, int y, const char *k, const char *v) {
-    draw_text(x, y, 1, INK_SOFT, k);
-    draw_text(x + 68, y, 1, INK_STRONG, v);
 }
 
 static void stat_bar(int x, int y, const char *k, int value, int maximum, uint32_t col) {
@@ -1385,102 +1379,148 @@ static void stat_bar(int x, int y, const char *k, int value, int maximum, uint32
     draw_text(x + 104, y, 1, INK_STRONG, num);
 }
 
-static void draw_summary(const Pkm *p) {
-    char name[64], line[80], dex[16];
+static void clip_text(char *dst, int cap, const char *src, int scale, int max_px) {
+    const char *p = src ? src : "";
+    int n = 0;
+    if (cap < 1) return;
+    dst[0] = 0;
+    while (*p && n < cap - 1) {
+        const char *next = p;
+        int index = 0;
+        int bytes;
+        if (!font_next(&next, &index)) break;
+        bytes = (int)(next - p);
+        if (n + bytes >= cap) break;
+        memcpy(dst + n, p, (size_t)bytes);
+        dst[n + bytes] = 0;
+        if (font_width_px(dst, scale) > max_px) {
+            dst[n] = 0;
+            break;
+        }
+        n += bytes;
+        p = next;
+    }
+}
+
+static void pill(int x, int y, int w, const char *text, uint32_t fill, uint32_t ink) {
+    int tw = font_width_px(text, 1);
+    draw_round(x, y, w, 18, 9, fill);
+    draw_text(x + (w - tw) / 2, y + (18 - font_line_px(1)) / 2, 1, ink, text);
+}
+
+static void draw_summary_page(const Pkm *p) {
+    char name[64], shown_name[64], line[80], value[48];
     const char *sp;
-    const char *tn;
-    int scale = 1;
-    int y;
-    plate(8, 4, 304, 142, 10, WHITE);
-    gear_at();
-    draw_circle(233, 18, 3, g.page == 0 ? ACCENT : DOT_OFF);
-    draw_circle(244, 18, 3, g.page == 1 ? ACCENT : DOT_OFF);
-    if (!p) {
-        draw_text(20, 48, 2, INK_STRONG, g.fav_view && fav_count() == 0 ? "No favorites" : "Empty slot");
-        if (g.fav_view && fav_count() > 0 && fav_pages() > 1)
-            snprintf(line, sizeof line, "Page %d of %d", g.fav_page + 1, fav_pages());
-        else if (g.fav_view && fav_count() > 0)
-            snprintf(line, sizeof line, "Favorite %d of %d", g.cursor + 1, fav_count());
-        else snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
-        draw_text(20, 72, 1, INK_SOFT, line);
-        if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Touch the star on a Pokemon.");
-        return;
-    }
-    ensure_icons();
-    draw_rgba(STAR_X, STAR_Y, 18, 17, p->favorite ? star_on : star_off, 18, 17);
-    if (g.cursor >= 0 && g.cursor < 30 && g.sprites[g.cursor].ready &&
-        !(g.holding && !g.fav_view && g.box_index == g.hold_box && g.cursor == g.hold_slot)) {
-        draw_sprite(14, 8, 32, 32, &g.sprites[g.cursor]);
-    }
+    int cursor = 144;
+    int hide = g.holding && !g.fav_view && g.box_index == g.hold_box && g.cursor == g.hold_slot;
+    draw_round(18, 49, 112, 144, 14, STAGE);
+    if (!hide && g.cursor >= 0 && g.cursor < 30 && g.sprites[g.cursor].ready)
+        blit_fit(&g.sprites[g.cursor], 88, 88, 74, 121);
     show_name(p, name, (int)sizeof name);
-    if (font_width_px(name, BOLD_LG) <= 140) scale = BOLD_LG;
-    else scale = BOLD;
-    draw_text(50, 6, scale, INK_STRONG, name);
-    if (p->shiny) draw_text(50 + font_width_px(name, scale) + 6, 8, 1, GOLD, "Shiny");
+    clip_text(shown_name, (int)sizeof shown_name, name, BOLD_LG, STAR_X - 144 - 8);
+    draw_text(144, 50, BOLD_LG, INK_STRONG, shown_name);
+    ensure_icons();
+    draw_rgba(STAR_X, STAR_Y, STAR_W, STAR_H, p->favorite ? star_on : star_off, 18, 17);
     sp = species_name(p->species);
     snprintf(line, sizeof line, "%s  Lv %d  %s", sp ? sp : "", p->level, gender_short(p->gender));
-    draw_text(50, 28, 1, sp ? ACCENT : INK, line[0] == ' ' ? line + 2 : line);
-    tn = (p->type_count > 0) ? type_name(p->types[0]) : NULL;
-    if (tn) {
-        int pw = font_width_px(tn, 1) + 16;
-        int th = font_line_px(1);
-        draw_round(50, 46, pw, th + 4, (th + 4) / 2, GOLD);
-        draw_text(58, 48, 1, INK_STRONG, tn);
+    clip_text(value, (int)sizeof value, line[0] == ' ' ? line + 2 : line, 1, 160);
+    draw_text(144, 74, 1, sp ? ACCENT : INK, value);
+    if (p->shiny) {
+        int pw = font_width_px("Shiny", 1) + 18;
+        pill(cursor, 94, pw, "Shiny", SHINY_BG, SHINY_INK);
+        cursor += pw + 6;
     }
-    if (g.page == 0) {
+    for (int i = 0; i < p->type_count && i < 2; i++) {
+        const char *tn = type_name(p->types[i]);
+        int pw;
+        if (!tn || !tn[0]) continue;
+        pw = font_width_px(tn, 1) + 18;
+        if (cursor + pw > 304) break;
+        pill(cursor, 94, pw, tn, TYPE_BG, TEAL2);
+        cursor += pw + 6;
+    }
+    clip_text(value, (int)sizeof value, nature_name(p->nature), 1, 100);
+    draw_text(144, 124, 1, INK_SOFT, "Nature");
+    draw_text(202, 124, 1, INK_STRONG, value);
+    {
         char abil[40];
         const char *ab = NULL;
         if (p->ability >= 0 && p->ability < g.live.ability_count && g.live.abilities[p->ability][0])
             ab = g.live.abilities[p->ability];
         if (ab) snprintf(abil, sizeof abil, "%s%s", ab, p->hidden_ability ? "*" : "");
         else snprintf(abil, sizeof abil, "-");
-        y = 66;
-        fact(18, y, "Nature", nature_name(p->nature));
-        fact(168, y, "Origin", p->version >= 0 ? game_name(p->version) : "-");
-        y += 16;
-        fact(18, y, "Ability", abil);
-        fact(168, y, "Item", item_name(p->held_item));
-        y += 16;
-        fact(18, y, "OT", p->ot[0] ? p->ot : "-");
-        if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "%03d", p->species);
-        else snprintf(dex, sizeof dex, "%d", p->species);
-        fact(168, y, "No.", dex);
-        for (int i = 0; i < p->move_count && i < 4; i++) {
-            const char *mv = move_name(p->moves[i]);
-            char chip[24];
-            int col = i % 2;
-            int row = i / 2;
-            int cx = 18 + col * 148;
-            int cy = 112 + row * 16;
-            snprintf(chip, sizeof chip, "%s", mv ? mv : "-");
-            draw_round(cx, cy, 136, 16, 6, SLOT_EMPTY);
-            draw_text(cx + 6, cy + 1, 1, INK_STRONG, chip);
-        }
-    } else {
-        draw_text(18, 64, 1, ACCENT, "Individual");
-        draw_text(168, 64, 1, ACCENT, "Effort");
-        for (int i = 0; i < 6; i++) {
-            int sy = 78 + i * 10;
-            stat_bar(18, sy, STAT_LBL[i], p->has_ivs ? p->ivs[i] : 0, 31, IV_BAR);
-            stat_bar(168, sy, STAT_LBL[i], p->has_evs ? p->evs[i] : 0, 252, EV_BAR);
-        }
+        clip_text(value, (int)sizeof value, abil, 1, 100);
     }
+    draw_text(144, 146, 1, INK_SOFT, "Ability");
+    draw_text(202, 146, 1, INK_STRONG, value);
+    clip_text(value, (int)sizeof value, item_name(p->held_item), 1, 100);
+    draw_text(144, 168, 1, INK_SOFT, "Item");
+    draw_text(202, 168, 1, INK_STRONG, value);
+}
+
+static void draw_stats_page(const Pkm *p) {
+    char dex[16], value[48], moves[96];
+    int n = 0;
+    draw_text(18, 48, 1, ACCENT, "Individual");
+    draw_text(168, 48, 1, ACCENT, "Effort");
+    for (int i = 0; i < 6; i++) {
+        int sy = 64 + i * 14;
+        stat_bar(18, sy, STAT_LBL[i], p->has_ivs ? p->ivs[i] : 0, 31, IV_BAR);
+        stat_bar(168, sy, STAT_LBL[i], p->has_evs ? p->evs[i] : 0, 252, EV_BAR);
+    }
+    clip_text(value, (int)sizeof value, p->ot[0] ? p->ot : "-", 1, 70);
+    draw_text(18, 152, 1, INK_SOFT, "OT");
+    draw_text(40, 152, 1, INK_STRONG, value);
+    clip_text(value, (int)sizeof value, p->version >= 0 ? game_name(p->version) : "-", 1, 78);
+    draw_text(118, 152, 1, INK_SOFT, "Origin");
+    draw_text(166, 152, 1, INK_STRONG, value);
+    if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "%03d", p->species);
+    else snprintf(dex, sizeof dex, "%d", p->species);
+    draw_text(248, 152, 1, INK_SOFT, "No.");
+    draw_text(274, 152, 1, INK_STRONG, dex);
+    moves[0] = 0;
+    for (int i = 0; i < p->move_count && i < 4; i++) {
+        const char *mv = move_name(p->moves[i]);
+        int left = (int)sizeof moves - n;
+        int wrote;
+        if (!mv || !mv[0]) mv = "-";
+        wrote = snprintf(moves + n, left > 0 ? (size_t)left : 0, "%s%s", n ? ", " : "", mv);
+        if (wrote < 0 || wrote >= left) break;
+        n += wrote;
+    }
+    if (!moves[0]) snprintf(moves, sizeof moves, "-");
+    clip_text(value, (int)sizeof value, moves, 1, 230);
+    draw_text(18, 170, 1, ACCENT, "Moves");
+    draw_text(64, 170, 1, INK_STRONG, value);
+}
+
+static void draw_summary(const Pkm *p) {
+    char line[80];
+    plate(8, 39, 304, 164, 12, WHITE);
+    if (!p) {
+        draw_round(18, 49, 112, 144, 14, STAGE);
+        draw_text(144, 74, BOLD_LG, INK_STRONG, g.fav_view && fav_count() == 0 ? "No favorites" : "Empty slot");
+        if (g.fav_view && fav_count() > 0 && fav_pages() > 1)
+            snprintf(line, sizeof line, "Page %d of %d", g.fav_page + 1, fav_pages());
+        else if (g.fav_view && fav_count() > 0)
+            snprintf(line, sizeof line, "Favorite %d of %d", g.cursor + 1, fav_count());
+        else snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
+        draw_text(144, 98, 1, INK_SOFT, line);
+        return;
+    }
+    if (g.page == 0) draw_summary_page(p);
+    else draw_stats_page(p);
 }
 
 static void draw_hints(void) {
-    int x, w;
+    gear_at();
     if (g.holding) {
-        hint_box(0, 2, &x, &w);
-        hint_button(x, HINT_Y, w, HINT_H, "A", "Drop", g.buttons & BTN_A);
-        hint_box(1, 2, &x, &w);
-        hint_button(x, HINT_Y, w, HINT_H, "B", "Cancel", g.buttons & BTN_B);
+        hint_button(8, NAV_Y, 130, NAV_H, 18, "A", "Drop", g.buttons & BTN_A);
+        hint_button(144, NAV_Y, 130, NAV_H, 18, "B", "Cancel", g.buttons & BTN_B);
     } else {
-        hint_box(0, 3, &x, &w);
-        hint_button(x, HINT_Y, w, HINT_H, "L", "Prev", g.buttons & BTN_L);
-        hint_box(1, 3, &x, &w);
-        hint_button(x, HINT_Y, w, HINT_H, "START", "Menu", g.buttons & BTN_START);
-        hint_box(2, 3, &x, &w);
-        hint_button(x, HINT_Y, w, HINT_H, "R", "Next", g.buttons & BTN_R);
+        hint_button(8, NAV_Y, 74, NAV_H, 18, "L", "Prev", g.buttons & BTN_L);
+        hint_button(88, NAV_Y, 100, NAV_H, 18, "START", "Menu", g.buttons & BTN_START);
+        hint_button(194, NAV_Y, 74, NAV_H, 18, "R", "Next", g.buttons & BTN_R);
     }
     tab_key(0, "X", g.page == 0 ? "Stats" : "Summary", 0, g.buttons & BTN_X);
     tab_key(320 - TAB_W, "Y", "Move", 1, g.buttons & BTN_Y);
@@ -1497,7 +1537,7 @@ static void draw_view_bottom(void) {
     } else {
         draw_summary(p);
     }
-    if (g.message[0]) draw_text(12, 150, 1, COL_ERR, g.message);
+    if (g.message[0]) draw_text(18, 188, 1, COL_ERR, g.message);
     draw_hints();
 }
 

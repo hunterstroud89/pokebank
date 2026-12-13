@@ -7,7 +7,8 @@
 
 #include <stdint.h>
 
-#define SPRITE_PX 32
+/* Longest stored side. The bitmap is the trimmed artwork, not a padded thumbnail. */
+#define SPRITE_PX 128
 
 typedef struct Sprite {
     int ready;

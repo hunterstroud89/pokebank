@@ -169,17 +169,51 @@ void draw_sprite(int x, int y, int w, int h, const Sprite *sp) {
     if (!sp || !sp->ready || !sp->rgba || sp->w <= 0 || sp->h <= 0 || w <= 0 || h <= 0) return;
     base = fb(&sw, &sh);
     for (int yy = 0; yy < h; yy++) {
-        int sy = yy * sp->h / h;
         int dy = y + yy;
+        int sy0, sy1, iy0, iy1;
         if (dy < 0 || dy >= sh) continue;
+        sy0 = yy * sp->h;
+        sy1 = sy0 + sp->h;
+        iy0 = sy0 / h;
+        iy1 = (sy1 + h - 1) / h;
+        if (iy1 > sp->h) iy1 = sp->h;
         for (int xx = 0; xx < w; xx++) {
-            int sx = xx * sp->w / w;
             int dx = x + xx;
-            const uint8_t *s;
+            int sx0, sx1, ix0, ix1;
+            int acc[4] = {0, 0, 0, 0};
+            int cover = 0;
             uint32_t c;
             if (dx < 0 || dx >= sw) continue;
-            s = sp->rgba + (sy * sp->w + sx) * 4;
-            c = (uint32_t)s[0] | ((uint32_t)s[1] << 8) | ((uint32_t)s[2] << 16) | ((uint32_t)s[3] << 24);
+            sx0 = xx * sp->w;
+            sx1 = sx0 + sp->w;
+            ix0 = sx0 / w;
+            ix1 = (sx1 + w - 1) / w;
+            if (ix1 > sp->w) ix1 = sp->w;
+            for (int iy = iy0; iy < iy1; iy++) {
+                int top = iy * h;
+                int bot = top + h;
+                int y_lo = sy0 > top ? sy0 : top;
+                int y_hi = sy1 < bot ? sy1 : bot;
+                int wy = y_hi - y_lo;
+                if (wy <= 0) continue;
+                for (int ix = ix0; ix < ix1; ix++) {
+                    int left = ix * w;
+                    int right = left + w;
+                    int x_lo = sx0 > left ? sx0 : left;
+                    int x_hi = sx1 < right ? sx1 : right;
+                    int wx = x_hi - x_lo;
+                    const uint8_t *s;
+                    int k, wgt;
+                    if (wx <= 0) continue;
+                    s = sp->rgba + (iy * sp->w + ix) * 4;
+                    wgt = wx * wy;
+                    for (k = 0; k < 4; k++) acc[k] += s[k] * wgt;
+                    cover += wgt;
+                }
+            }
+            if (cover <= 0 || acc[3] <= 0) continue;
+            c = (uint32_t)(acc[0] / cover) | ((uint32_t)(acc[1] / cover) << 8) |
+                ((uint32_t)(acc[2] / cover) << 16) | ((uint32_t)(acc[3] / cover) << 24);
             blend(base + (dy * sw + dx) * 4, c);
         }
     }

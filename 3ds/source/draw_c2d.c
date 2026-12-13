@@ -243,25 +243,32 @@ void draw_sprite(int x, int y, int w, int h, const Sprite *sp) {
             gpu[0].live = 0;
             idx = 0;
         }
-        if (!C3D_TexInit(&gpu[idx].tex, 32, 32, GPU_RGBA8)) return;
-        dst = (u32 *)gpu[idx].tex.data;
-        memset(dst, 0, 32 * 32 * 4);
-        for (int yy = 0; yy < sp->h && yy < 32; yy++) {
-            for (int xx = 0; xx < sp->w && xx < 32; xx++) {
-                const uint8_t *s = sp->rgba + (yy * sp->w + xx) * 4;
-                /* GPU_RGBA8 memory order is A, B, G, R. C2D_Color32 is the other way around. */
-                u32 pixel = (u32)s[3] | ((u32)s[2] << 8) | ((u32)s[1] << 16) | ((u32)s[0] << 24);
-                write_texel(dst, 32, xx, yy, pixel);
+        {
+            int side = 32;
+            int longest = sp->w > sp->h ? sp->w : sp->h;
+            if (longest > 32) side = 64;
+            if (longest > 64) side = 128;
+            if (sp->w > side || sp->h > side) return;
+            if (!C3D_TexInit(&gpu[idx].tex, (u16)side, (u16)side, GPU_RGBA8)) return;
+            dst = (u32 *)gpu[idx].tex.data;
+            memset(dst, 0, (size_t)side * (size_t)side * 4);
+            for (int yy = 0; yy < sp->h; yy++) {
+                for (int xx = 0; xx < sp->w; xx++) {
+                    const uint8_t *s = sp->rgba + (yy * sp->w + xx) * 4;
+                    /* GPU_RGBA8 memory order is A, B, G, R. C2D_Color32 is the other way around. */
+                    u32 pixel = (u32)s[3] | ((u32)s[2] << 8) | ((u32)s[1] << 16) | ((u32)s[0] << 24);
+                    write_texel(dst, side, xx, yy, pixel);
+                }
             }
+            C3D_TexSetFilter(&gpu[idx].tex, GPU_LINEAR, GPU_LINEAR);
+            C3D_TexFlush(&gpu[idx].tex);
+            gpu[idx].sub.width = (u16)sp->w;
+            gpu[idx].sub.height = (u16)sp->h;
+            gpu[idx].sub.left = 0.0f;
+            gpu[idx].sub.right = (float)sp->w / (float)side;
+            gpu[idx].sub.top = 1.0f;
+            gpu[idx].sub.bottom = 1.0f - (float)sp->h / (float)side;
         }
-        C3D_TexSetFilter(&gpu[idx].tex, GPU_NEAREST, GPU_NEAREST);
-        C3D_TexFlush(&gpu[idx].tex);
-        gpu[idx].sub.width = (u16)sp->w;
-        gpu[idx].sub.height = (u16)sp->h;
-        gpu[idx].sub.left = 0.0f;
-        gpu[idx].sub.right = (float)sp->w / 32.0f;
-        gpu[idx].sub.top = 1.0f;
-        gpu[idx].sub.bottom = 1.0f - (float)sp->h / 32.0f;
         gpu[idx].key = sp->rgba;
         gpu[idx].live = 1;
         slot = &gpu[idx];

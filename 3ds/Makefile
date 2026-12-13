@@ -18,7 +18,7 @@ BUILD := build
 SOURCES := source
 INCLUDES := include third_party
 APP_TITLE := PokéBank
-APP_DESCRIPTION := LAN client for a self-hosted Pokemon bank
+APP_DESCRIPTION := PokeBank 3DS v0.2.4
 APP_AUTHOR := PokeBank
 ICON := assets/icon.png
 
