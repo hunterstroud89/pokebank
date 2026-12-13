@@ -814,12 +814,12 @@ void app_handle_input(const Input *in) {
             return;
         }
     } else {
-        if (hit(in, 8, NAV_Y, 74, NAV_H)) shift_view(-1);
-        if (hit(in, 88, NAV_Y, 100, NAV_H)) {
+        if (hit(in, 8, NAV_Y, 71, NAV_H)) shift_view(-1);
+        if (hit(in, 83, NAV_Y, 112, NAV_H)) {
             open_menu();
             return;
         }
-        if (hit(in, 194, NAV_Y, 74, NAV_H)) shift_view(1);
+        if (hit(in, 199, NAV_Y, 71, NAV_H)) shift_view(1);
         if (hit(in, STAR_X, STAR_Y, STAR_W, STAR_H)) request_fav();
         if (in->down & BTN_B) sound_play(SND_BACK);
     }
@@ -1200,13 +1200,16 @@ static int cap_w(const char *key, int diameter) {
     return w;
 }
 
-static void key_cap(int x, int y, int diameter, const char *key, uint32_t fill, uint32_t ink) {
+static void paint_cap(int x, int y, int diameter, int w, const char *key, uint32_t fill, uint32_t ink) {
     int tw = font_width_px(key, BOLD);
-    int w = cap_w(key, diameter);
     int radius = key[1] == 0 ? diameter / 2 : 4;
     if (key[1] == 0) draw_circle(x + diameter / 2, y + diameter / 2, diameter / 2, fill);
     else draw_round(x, y, w, diameter, radius, fill);
     draw_text(x + (w - tw) / 2, y + (diameter - font_line_px(BOLD)) / 2, BOLD, ink, key);
+}
+
+static void key_cap(int x, int y, int diameter, const char *key, uint32_t fill, uint32_t ink) {
+    paint_cap(x, y, diameter, cap_w(key, diameter), key, fill, ink);
 }
 
 static void bottom_lip(int x, int y, int w, int h, int radius, uint32_t color) {
@@ -1225,15 +1228,15 @@ static void bottom_lip(int x, int y, int w, int h, int radius, uint32_t color) {
 /* 3dsDL drawButton: height >= 34 uses radius 9. White body, cool-grey bevel,
  * layered shadow, no dark stroke. Label is Bold 16, centred with the cap. */
 static void hint_button(int x, int y, int w, int h, int cap_d, const char *key, const char *label, int pressed) {
-    int bw = cap_w(key, cap_d);
+    int multi = key[0] && key[1];
+    int bw = multi ? font_width_px(key, BOLD) + 10 : cap_w(key, cap_d);
     int lw = font_width_px(label, BOLD_LG);
-    int gap = 6;
+    int gap = 5;
     int total = bw + gap + lw;
     int sx = x + (w - total) / 2;
     int py = y + (pressed ? 1 : 0);
     int radius = h >= 34 ? 10 : 8;
     uint32_t mid = mix(WHITE, HINT_BOT, 1, 2);
-    if (sx < x + radius) sx = x + radius;
     if (pressed) {
         fill_shade(x, py, w, h, radius, CR_ALL, dim(WHITE), dim(mid), dim(HINT_BOT));
     } else {
@@ -1241,7 +1244,7 @@ static void hint_button(int x, int y, int w, int h, int cap_d, const char *key, 
         fill_shade(x, y, w, h, radius, CR_ALL, WHITE, mid, HINT_BOT);
         bottom_lip(x, y, w, h, radius, HINT_LIP);
     }
-    key_cap(sx, py + (h - cap_d) / 2, cap_d, key, HINT_CAPC, CAP_INK);
+    paint_cap(sx, py + (h - cap_d) / 2, cap_d, bw, key, HINT_CAPC, CAP_INK);
     draw_text(sx + bw + gap, py + (h - font_line_px(BOLD_LG)) / 2, BOLD_LG, CAP_INK, label);
 }
 
@@ -1518,9 +1521,9 @@ static void draw_hints(void) {
         hint_button(8, NAV_Y, 130, NAV_H, 18, "A", "Drop", g.buttons & BTN_A);
         hint_button(144, NAV_Y, 130, NAV_H, 18, "B", "Cancel", g.buttons & BTN_B);
     } else {
-        hint_button(8, NAV_Y, 74, NAV_H, 18, "L", "Prev", g.buttons & BTN_L);
-        hint_button(88, NAV_Y, 100, NAV_H, 18, "START", "Menu", g.buttons & BTN_START);
-        hint_button(194, NAV_Y, 74, NAV_H, 18, "R", "Next", g.buttons & BTN_R);
+        hint_button(8, NAV_Y, 71, NAV_H, 18, "L", "Prev", g.buttons & BTN_L);
+        hint_button(83, NAV_Y, 112, NAV_H, 18, "START", "Menu", g.buttons & BTN_START);
+        hint_button(199, NAV_Y, 71, NAV_H, 18, "R", "Next", g.buttons & BTN_R);
     }
     tab_key(0, "X", g.page == 0 ? "Stats" : "Summary", 0, g.buttons & BTN_X);
     tab_key(320 - TAB_W, "Y", "Move", 1, g.buttons & BTN_Y);
