@@ -1,6 +1,6 @@
 # PokéBank for Nintendo 3DS
 
-A homebrew client for the self-hosted bank in this repo. It speaks plain HTTP to the same web UI the browser uses (the nginx port, usually `8090`). The 3DS does not use HTTPS; its TLS stack is too old for a current server.
+A homebrew client for the self-hosted bank in this repo. It speaks plain HTTP to the same web UI the browser uses (the nginx port, usually `8090`). Bank traffic stays on plain HTTP. Update checks are the one HTTPS call, and they go to GitHub rather than the bank.
 
 It opens on your Home boxes. You can move a Pokémon between slots and boxes, and mark favorites. It does not read a game save.
 
@@ -20,6 +20,12 @@ On the first launch the software keyboard opens. Type the computer's address and
 
 The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELECT (or the gear on the summary) and choose **Change server** to edit it. Use the same host and port you use for the web UI on your LAN. The login proxy in `deploy/pokehome.php` is not supported; point the 3DS at the UI port directly.
 
+## Updates
+
+After the boxes have loaded, the app asks GitHub once for `https://api.github.com/repos/hunterstroud89/pokebank/releases?per_page=10`. The check runs on a side thread with a short timeout, so a missing network or a rate limit does not block the box grid. Settings also has **Check for updates**. When a newer stable tag named `3ds-v*` is published, the row becomes **Update to vX.Y.Z** and a small dot appears on the gear.
+
+Choosing that row downloads `PokeBank.cia` or `PokeBank.3dsx` from the release. An installed CIA is installed to the SD card with the AM service. A Homebrew Launcher `.3dsx` is written over the running path, or to `sdmc:/3ds/PokeBank/PokeBank.3dsx` when the launch path is not a `.3dsx`. Restart the app to use the new version. The console trust store cannot validate current public certificates, so this GitHub connection does not check the certificate. The bank connection is unchanged and still refuses `https://`.
+
 ## Controls
 
 | Input | Action |
@@ -28,7 +34,7 @@ The address is saved at `sdmc:/3ds/pokebank/config.ini`. Open settings with SELE
 | L / R | Previous / next box. In Favorites, the same buttons turn the page when more than 30 are marked. The sprite row reloads. Touch **Prev** and **Next** do the same. |
 | X | Flip the summary card between the info page and the IV/EV page. The corner tab is also a touch button, and its label names the other page. |
 | Y | Pick up the selected Pokémon. While it is held, **A** drops it (or swaps if the slot is full) and **B** cancels. The right corner tab does the same as Y. |
-| A | On a box, toggle that Pokémon as a favorite. Touch the portrait to do the same. On the first run, A types the server address. |
+| A | Drop a Pokémon you are holding. While browsing, A does nothing, so it cannot favorite by accident. On the first run, A types the server address. |
 | B | Cancel a move, or go back from a menu. |
 | START | Menu: Boxes, Pokédex, Favorites, Settings. On the first-run screen, START quits. |
 | SELECT | Settings. Quit is a settings row. |
@@ -56,11 +62,13 @@ The ids are kept in the existing meta file under `favorites`, next to box wallpa
 
 The menu's **Favorites** entry shows only marked Pokémon, 30 at a time. L and R turn the page when there are more. **Boxes** returns to the normal grid. **Pokédex** lists species that are actually in the bank.
 
+A favorite is the star on the summary header. Touch it to mark or unmark the Pokémon on screen. A does not toggle it. Settings shows the installed version, `PokeBank 3DS v0.2.2`.
+
 ## Sprites
 
 Sprites are the same small PNGs the web UI serves: `/img/pokemon/<species>.png` and `/img/pokemon/shiny/<species>.png`. They are decoded with [stb_image](https://github.com/nothings/stb) (public domain) and scaled to 32×32. Run `scripts/fetch-sprites.sh` on the server or the tiles fall back to the dex number and a short name. After two network failures in a row, further sprite downloads are skipped until the next box load, so a dead server cannot stall the grid. PNGs larger than 512 pixels on a side are skipped.
 
-Text uses the public-domain [font8x8](https://github.com/dhepper/font8x8) bitmap font, so the UI does not depend on the 3DS system font. 3dsDL draws with M PLUS Rounded, which needs its own font atlas. This client keeps one bitmap font so the console and the host preview render the same glyphs.
+Text is Rounded M+ 1c Medium and Bold at 12px and 16px, so the console and the host preview draw the same glyphs. Button labels, menu titles, and Pokémon names are Bold. See `THIRD_PARTY.md`.
 
 The cursor ring, the rounded buttons, and the five UI sounds follow [3dsDL](https://github.com/ankushKun/3dsDL) (GPL-3.0-or-later, commit `2dd1f19626807474fcd9277b4200ba18d918de6f`). The sounds are the chimes from `source/core/chime.cpp`, played the way `source/app/sound.cpp` plays them. See `THIRD_PARTY.md`.
 

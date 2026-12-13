@@ -32,6 +32,7 @@ enum {
 
 typedef struct Input {
     int down;
+    int held;
     int touch;
     int tx;
     int ty;
@@ -78,6 +79,10 @@ typedef struct AppProbe {
 
 void app_boot(void);
 void app_shutdown(void);
+void app_set_launch_path(const char *path);
+int app_update_busy(void);
+/* Polls the update check. On the 3DS this can download an update. */
+int app_service(void);
 int app_quit_requested(void);
 void app_handle_input(const Input *in);
 int app_take_keyboard(char *prefill, int prefill_len);

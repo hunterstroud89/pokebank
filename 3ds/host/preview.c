@@ -101,6 +101,15 @@ static void tap(int buttons) {
     app_handle_input(&in);
 }
 
+static void touch_at(int x, int y) {
+    Input in;
+    memset(&in, 0, sizeof in);
+    in.touch = 1;
+    in.tx = x;
+    in.ty = y;
+    app_handle_input(&in);
+}
+
 static const char *arg_value(int argc, char **argv, const char *key) {
     for (int i = 1; i < argc - 1; i++) {
         if (!strcmp(argv[i], key)) return argv[i + 1];
@@ -120,7 +129,7 @@ int main(int argc, char **argv) {
     }
     if (!cfg || !cfg[0]) cfg = "/tmp/pokebank-3ds-preview.ini";
     remove(cfg);
-    expect(font_width_px("Pok\xC3\xA9" "Bank", 2) == 128, "title glyph width");
+    expect(font_width_px("Pok\xC3\xA9" "Bank", 2) == 73 && font_line_px(2) == 20, "title face is 16px, not a stretched 8px");
     expect(parser_ok(), "JSON parser");
     if (!draw_init()) {
         fprintf(stderr, "draw_init failed\n");
@@ -162,7 +171,7 @@ int main(int argc, char **argv) {
     expect(p.sprite_ready && p.sprite_corner_a == 0 && p.sprite_opaque > 50, "Bulbasaur sprite decoded with alpha");
     expect(p.sprite_g > p.sprite_r && p.sprite_g > p.sprite_b, "Bulbasaur sprite is green");
     shot(out, "04-boxes");
-    expect(near_count(0, 20, 200, 192, 12) > 40, "cursor ring is on the top screen");
+    expect(near_count(0, 0x1C, 0xC0, 0xB1, 12) > 40, "cursor ring is on the top screen");
     expect(near_count(0, 255, 255, 255, 0) > 40, "top screen has the white slots");
     tap(BTN_R);
     tap(BTN_RIGHT);
@@ -176,11 +185,14 @@ int main(int argc, char **argv) {
     expect(p.sprite_ready && p.sprite_r > 180 && p.sprite_g > 160 && p.sprite_b < p.sprite_r, "shiny sprite");
     shot(out, "05-pikachu");
     tap(BTN_L);
+    expect(app_job() != 0, "returning to a box reloads its sprites");
+    app_run_job();
     tap(BTN_LEFT);
     tap(BTN_LEFT);
     tap(BTN_Y);
     app_probe(&p);
     expect(p.holding == 1 && p.box_index == 0 && p.cursor == 0 && p.slot_species == 1, "Y picks up Bulbasaur");
+    shot(out, "11-move");
     tap(BTN_RIGHT);
     tap(BTN_RIGHT);
     tap(BTN_RIGHT);
@@ -199,11 +211,15 @@ int main(int argc, char **argv) {
     expect(p.cursor == 0 && p.slot_species == 133, "Eevee swapped into the old slot");
     shot(out, "08-after-move");
     tap(BTN_A);
-    expect(app_job() != 0, "A toggles a favorite");
+    expect(app_job() == 0, "A does not favorite while browsing");
+    app_probe(&p);
+    expect(p.favorite == 0, "A left the favorite unchanged");
+    touch_at(200 + 11, 6 + 11);
+    expect(app_job() != 0, "the summary star toggles a favorite");
     app_run_job();
     app_probe(&p);
     expect(p.favorite == 1, "Eevee is a favorite");
-    tap(BTN_A);
+    touch_at(200 + 11, 6 + 11);
     app_run_job();
     app_probe(&p);
     expect(p.favorite == 0, "favorite toggles off");

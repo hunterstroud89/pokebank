@@ -387,3 +387,15 @@ void http_call(const char *method, const char *url, const char *payload, int tim
     }
     close(fd);
 }
+
+int http_stream(const char *url, int timeout_ms, int max_total,
+                int (*on_chunk)(const uint8_t *data, int n, int got, int total, void *user),
+                void *user, char *err, int errlen) {
+    (void)url;
+    (void)timeout_ms;
+    (void)max_total;
+    (void)on_chunk;
+    (void)user;
+    if (err && errlen > 0) snprintf(err, (size_t)errlen, "Downloads are only available on the 3DS.");
+    return -1;
+}

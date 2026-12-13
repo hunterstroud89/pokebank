@@ -4,12 +4,16 @@ set -eu
 cd "$(dirname "$0")/.."
 out="${1:-/tmp/pokebank-preview}"
 mkdir -p "$out" build
+gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -O2 -D_GNU_SOURCE \
+    -Iinclude -o build/update_test \
+    source/jsonutil.c source/update.c host/update_test.c
+./build/update_test
 export POKEBANK_CONFIG="$out/config.ini"
 rm -f "$POKEBANK_CONFIG"
 gcc -std=gnu11 -Wall -Wextra -Wno-unused-function -fno-strict-aliasing -O2 -D_GNU_SOURCE \
     -Iinclude -Ihost -Ithird_party \
     -o build/preview \
-    source/jsonutil.c source/model.c source/sprite.c source/font_data.c source/sound.c source/app.c \
+    source/jsonutil.c source/model.c source/sprite.c source/font_data.c source/icon.c source/sound.c source/app.c \
     host/http_posix.c host/config_posix.c host/draw_soft.c host/preview.c -lm
 python3 tools/mock_server.py --port 8765 &
 pid=$!

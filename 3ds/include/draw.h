@@ -26,6 +26,7 @@ void draw_fill(int x, int y, int w, int h, uint32_t color);
 void draw_round(int x, int y, int w, int h, int radius, uint32_t color);
 void draw_circle(int cx, int cy, int radius, uint32_t color);
 void draw_sprite(int x, int y, int w, int h, const Sprite *sp);
+void draw_rgba(int x, int y, int w, int h, const uint8_t *rgba, int src_w, int src_h);
 void draw_text(int x, int y, int scale, uint32_t color, const char *text);
 void draw_present(void);
 void draw_forget_sprites(void);

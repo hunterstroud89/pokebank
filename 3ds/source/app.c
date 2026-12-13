@@ -13,31 +13,52 @@
 #include "draw.h"
 #include "font.h"
 #include "http.h"
+#include "icon.h"
 #include "model.h"
 #include "sound.h"
+#include "version.h"
+
+#ifdef __3DS__
+#include "update_net.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
 
-#define INK PK_RGBA(0x2C, 0x45, 0x58, 255)
-#define INK_STRONG PK_RGBA(0x1B, 0x31, 0x44, 255)
-#define INK_BUTTON PK_RGBA(0x1E, 0x4A, 0x5C, 255)
-#define INK_SOFT PK_RGBA(0x6E, 0x87, 0x96, 255)
-#define ACCENT PK_RGBA(0x14, 0x98, 0xB0, 255)
-#define FOCUS PK_RGBA(20, 200, 192, 255)
+/* Copied from web/style.css, not a nearby Tailwind green.
+ * --teal #1cc0b1, --teal2 #0f9a8d, --teal3 #0b7d73,
+ * --bg1 #e6f8f5, --bg2 #c4ede7, --ink #1f3338, --muted #6f858a.
+ * The box frame is #3fd0c3 down to #18a99c. */
+#define INK PK_RGBA(0x1F, 0x33, 0x38, 255)
+#define INK_STRONG PK_RGBA(0x16, 0x30, 0x2C, 255)
+#define INK_BUTTON PK_RGBA(0x0B, 0x7D, 0x73, 255)
+#define INK_SOFT PK_RGBA(0x6F, 0x85, 0x8A, 255)
+#define ACCENT PK_RGBA(0x1C, 0xC0, 0xB1, 255)
+#define TEAL2 PK_RGBA(0x0F, 0x9A, 0x8D, 255)
+#define TEAL3 PK_RGBA(0x0B, 0x7D, 0x73, 255)
+#define FOCUS ACCENT
 #define WHITE PK_RGBA(255, 255, 255, 255)
-#define TOP_A PK_RGBA(0xD4, 0xF3, 0xF6, 255)
-#define TOP_B PK_RGBA(0xF7, 0xFB, 0xFC, 255)
-#define BOT_A PK_RGBA(0xD0, 0xF0, 0xF6, 255)
-#define BOT_B PK_RGBA(0xF7, 0xFC, 0xFD, 255)
-#define SLOT_EMPTY PK_RGBA(0xE7, 0xF3, 0xF6, 255)
-#define TRACK PK_RGBA(0xE3, 0xEE, 0xF2, 255)
-#define IV_BAR PK_RGBA(0x14, 0xC8, 0xC0, 255)
-#define EV_BAR PK_RGBA(0x2B, 0x7F, 0xD4, 255)
+#define TOP_A PK_RGBA(0xE3, 0xF7, 0xF4, 255)
+#define TOP_B PK_RGBA(0xC4, 0xED, 0xE7, 255)
+#define BOT_A TOP_A
+#define BOT_B TOP_B
+#define SLOT_EMPTY PK_RGBA(0xE6, 0xF8, 0xF5, 255)
+#define TRACK PK_RGBA(0xD4, 0xEF, 0xE9, 255)
+#define IV_BAR ACCENT
+#define EV_BAR TEAL3
 #define GOLD PK_RGBA(224, 160, 32, 255)
 #define COL_ERR PK_RGBA(176, 64, 48, 255)
-#define TAB_COL PK_RGBA(20, 150, 196, 255)
-#define SHADOW PK_RGBA(26, 74, 92, 40)
+#define TAB_TOP PK_RGBA(0x3F, 0xD0, 0xC3, 255)
+#define TAB_BOT PK_RGBA(0x0F, 0x9A, 0x8D, 255)
+#define EDGE PK_RGBA(0xBF, 0xE3, 0xDE, 255)
+#define SHADOW PK_RGBA(0x0E, 0x8F, 0x84, 56)
+#define BTN_BOT PK_RGBA(0xD4, 0xDE, 0xE2, 255)
+#define BTN_SHADOW PK_RGBA(0x6A, 0x88, 0x90, 50)
+#define CAP PK_RGBA(0xD7, 0xE0, 0xE4, 255)
+#define CAP_INK PK_RGBA(0x1F, 0x33, 0x38, 255)
+#define MINT_TILE PK_RGBA(0xD4, 0xF3, 0xEE, 255)
+#define BOLD 3
+#define BOLD_LG 4
 
 #define SLOT_W 60
 #define SLOT_H 34
@@ -45,16 +66,36 @@
 #define GAP_Y 4
 #define GRID_Y0 48
 #define HINT_Y 166
-#define HINT_H 26
-#define TAB_Y 208
-#define TAB_H 32
+#define HINT_H 36
+#define TAB_Y 209
+#define STAR_X 200
+#define STAR_Y 6
+#define STAR_S 22
+#define GEAR_X 280
+#define GEAR_Y 6
+#define GEAR_S 26
+#define ICON_PX 32
+#define TAB_H 31
 #define TAB_W 126
+#define SET_ROWS 5
+#define SET_Y0 20
+#define SET_STEP 32
+#define SET_H 28
 #define JSON_MAX (6 * 1024 * 1024)
 #define PNG_MAX (512 * 1024)
 #define JSON_MS 12000
 #define PNG_MS 2500
 
 enum { JOB_NONE = 0, JOB_ALL = 1, JOB_SPRITES = 2, JOB_MOVE = 3, JOB_FAV = 4 };
+enum {
+    UPD_IDLE = 0,
+    UPD_CHECKING,
+    UPD_CURRENT,
+    UPD_AVAILABLE,
+    UPD_FAILED,
+    UPD_DOWNLOADING,
+    UPD_DONE
+};
 
 static const char *NATURES[25] = {
     "Hardy", "Lonely", "Brave", "Adamant", "Naughty",
@@ -83,6 +124,24 @@ static const struct { int id; const char *name; } GAMES[] = {
 };
 
 static const char *STAT_LBL[6] = {"HP", "Atk", "Def", "SpA", "SpD", "Spe"};
+static uint8_t gear_px[ICON_PX * ICON_PX * 4];
+static uint8_t star_on[ICON_PX * ICON_PX * 4];
+static uint8_t star_off[ICON_PX * ICON_PX * 4];
+static uint8_t star_teal[ICON_PX * ICON_PX * 4];
+static uint8_t folder_px[ICON_PX * ICON_PX * 4];
+static uint8_t info_px[ICON_PX * ICON_PX * 4];
+static int icons_ready;
+
+static void ensure_icons(void) {
+    if (icons_ready) return;
+    icon_gear(gear_px, ICON_PX);
+    icon_star(star_on, ICON_PX, 1);
+    icon_star(star_off, ICON_PX, 0);
+    icon_mark(star_teal, ICON_PX, 3, 0x0F, 0x9A, 0x8D);
+    icon_folder(folder_px, ICON_PX);
+    icon_info(info_px, ICON_PX);
+    icons_ready = 1;
+}
 
 static struct {
     Model live;
@@ -118,6 +177,17 @@ static struct {
     int dex_row;
     int dex_n;
     int dex_ids[160];
+    int buttons;
+    int update_state;
+    int update_started;
+    int update_again;
+    int update_install;
+    int update_pct;
+    char update_status[96];
+    char update_version[16];
+    char update_cia[480];
+    char update_dsx[480];
+    char launch_path[256];
 } g;
 
 static void set_msg(const char *s) {
@@ -241,8 +311,114 @@ void app_boot(void) {
 }
 
 void app_shutdown(void) {
+#ifdef __3DS__
+    update_net_shutdown();
+#endif
     sprite_clear(&g.held);
     release_sprites();
+}
+
+void app_set_launch_path(const char *path) {
+    snprintf(g.launch_path, sizeof g.launch_path, "%s", path ? path : "");
+}
+
+int app_update_busy(void) {
+#ifdef __3DS__
+    return g.update_state == UPD_DOWNLOADING || g.update_install || update_net_running();
+#else
+    return 0;
+#endif
+}
+
+#ifdef __3DS__
+static void paint_update(void) {
+    draw_start();
+    app_draw();
+    draw_present();
+}
+
+static void on_update_progress(int pct, void *user) {
+    (void)user;
+    g.update_pct = pct;
+    if (pct >= 0) snprintf(g.update_status, sizeof g.update_status, "Downloading v%s... %d%%", g.update_version, pct);
+    else snprintf(g.update_status, sizeof g.update_status, "Downloading v%s...", g.update_version);
+    paint_update();
+}
+
+static void apply_update_result(const UpdateOffer *offer, int code) {
+    if (code < 0) {
+        g.update_state = UPD_FAILED;
+        snprintf(g.update_status, sizeof g.update_status, "Update check failed");
+        return;
+    }
+    if (code == 0 || !offer || !offer->newer) {
+        g.update_state = UPD_CURRENT;
+        g.update_version[0] = 0;
+        snprintf(g.update_status, sizeof g.update_status, "Up to date (v%s)", APP_VERSION);
+        return;
+    }
+    g.update_state = UPD_AVAILABLE;
+    snprintf(g.update_version, sizeof g.update_version, "%s", offer->version);
+    snprintf(g.update_cia, sizeof g.update_cia, "%s", offer->cia_url);
+    snprintf(g.update_dsx, sizeof g.update_dsx, "%s", offer->dsx_url);
+    snprintf(g.update_status, sizeof g.update_status, "Update available: v%s", offer->version);
+}
+#endif
+
+int app_service(void) {
+#ifdef __3DS__
+    UpdateOffer offer;
+    char err[120];
+    int code = 0;
+    if (g.update_install && g.update_state == UPD_AVAILABLE) {
+        UpdateOffer inst;
+        memset(&inst, 0, sizeof inst);
+        snprintf(inst.version, sizeof inst.version, "%s", g.update_version);
+        snprintf(inst.cia_url, sizeof inst.cia_url, "%s", g.update_cia);
+        snprintf(inst.dsx_url, sizeof inst.dsx_url, "%s", g.update_dsx);
+        g.update_install = 0;
+        g.update_state = UPD_DOWNLOADING;
+        g.update_pct = -1;
+        snprintf(g.update_status, sizeof g.update_status, "Downloading v%s...", g.update_version);
+        paint_update();
+        if (update_net_install(&inst, g.launch_path, on_update_progress, NULL, err, (int)sizeof err) == 0) {
+            g.update_state = UPD_DONE;
+            snprintf(g.update_status, sizeof g.update_status, "Updated to v%s - restart app to apply", g.update_version);
+        } else {
+            g.update_state = UPD_AVAILABLE;
+            snprintf(g.update_status, sizeof g.update_status, "Update failed");
+        }
+        return 1;
+    }
+    if (update_net_running()) return 0;
+    if (update_net_poll(&offer, err, (int)sizeof err, &code)) {
+        apply_update_result(&offer, code);
+        return 1;
+    }
+    if ((g.update_again || !g.update_started) && g.screen != SCR_SETUP && !g.kbd_pending && !g.job) {
+        g.update_again = 0;
+        g.update_started = 1;
+        g.update_state = UPD_CHECKING;
+        snprintf(g.update_status, sizeof g.update_status, "Checking GitHub...");
+        update_net_start();
+        return 1;
+    }
+    return 0;
+#else
+    if (g.update_install) {
+        g.update_install = 0;
+        g.update_state = UPD_FAILED;
+        snprintf(g.update_status, sizeof g.update_status, "Update check failed");
+        return 1;
+    }
+    if (g.update_again) {
+        g.update_again = 0;
+        g.update_state = UPD_FAILED;
+        snprintf(g.update_status, sizeof g.update_status, "Update check failed");
+        return 1;
+    }
+    return 0;
+#endif
 }
 
 int app_quit_requested(void) { return g.quit; }
@@ -359,8 +535,20 @@ static void slot_xy(int slot, int *x, int *y) {
     *y = GRID_Y0 + (slot / 6) * (SLOT_H + GAP_Y);
 }
 
+/* Three controls: Prev and Next are equal, Menu is wider so START fits.
+ * Two controls (Drop / Cancel) share the row evenly. */
 static void hint_box(int index, int count, int *x, int *w) {
-    int gap = 6;
+    if (count == 3) {
+        static const int widths[3] = {86, 116, 86};
+        int gap = 8;
+        int total = widths[0] + widths[1] + widths[2] + gap * 2;
+        int cursor = (320 - total) / 2;
+        for (int i = 0; i < index; i++) cursor += widths[i] + gap;
+        *x = cursor;
+        *w = widths[index];
+        return;
+    }
+    int gap = 8;
     int bw = (320 - 16 - gap * (count - 1)) / count;
     *w = bw;
     *x = 8 + index * (bw + gap);
@@ -445,9 +633,13 @@ static void activate_setting(int row) {
     g.settings_row = row;
     if (row == 0) g.kbd_pending = 1;
     else if (row == 1) g.screen = SCR_TRANSFER;
-    else if (row == 2) g.quit = 1;
+    else if (row == 2) {
+        if (g.update_state == UPD_CHECKING || g.update_state == UPD_DOWNLOADING) return;
+        if (g.update_state == UPD_AVAILABLE) g.update_install = 1;
+        else g.update_again = 1;
+    } else if (row == 3) g.quit = 1;
     else g.screen = g.back_screen;
-    sound_play(row == 3 ? SND_BACK : SND_SELECT);
+    sound_play(row == 4 ? SND_BACK : SND_SELECT);
 }
 
 static void build_dex(void) {
@@ -540,6 +732,7 @@ static void move_cursor(int dirx, int diry) {
 
 void app_handle_input(const Input *in) {
     if (!in) return;
+    g.buttons = in->held;
     if (g.screen == SCR_SETUP) {
         if (in->down & BTN_A) g.kbd_pending = 1;
         if (in->down & BTN_START) g.quit = 1;
@@ -578,15 +771,15 @@ void app_handle_input(const Input *in) {
     }
     if (g.screen == SCR_SETTINGS) {
         if ((in->down & BTN_UP) && g.settings_row > 0) g.settings_row--;
-        if ((in->down & BTN_DOWN) && g.settings_row < 3) g.settings_row++;
+        if ((in->down & BTN_DOWN) && g.settings_row < SET_ROWS - 1) g.settings_row++;
         if (in->down & BTN_A) activate_setting(g.settings_row);
         if (in->down & (BTN_B | BTN_SELECT)) {
             g.screen = g.back_screen;
             sound_play(SND_BACK);
         }
         if (in->touch) {
-            for (int i = 0; i < 4; i++) {
-                if (hit(in, 8, 28 + i * 44, 304, 36)) activate_setting(i);
+            for (int i = 0; i < SET_ROWS; i++) {
+                if (hit(in, 8, SET_Y0 + i * SET_STEP, 304, SET_H)) activate_setting(i);
             }
         }
         if ((in->down & BTN_Y) && g.host[0]) g.job = JOB_ALL;
@@ -603,7 +796,7 @@ void app_handle_input(const Input *in) {
         open_menu();
         return;
     }
-    if ((in->down & BTN_SELECT) || hit(in, 286, 6, 28, 28)) {
+    if ((in->down & BTN_SELECT) || hit(in, GEAR_X, GEAR_Y, GEAR_S, GEAR_S)) {
         open_settings();
         sound_play(SND_SELECT);
         return;
@@ -641,8 +834,7 @@ void app_handle_input(const Input *in) {
         }
         hint_box(2, 3, &x, &w);
         if (hit(in, x, HINT_Y, w, HINT_H)) shift_view(1);
-        if (in->down & BTN_A) request_fav();
-        else if (hit(in, 16, 12, 40, 40)) request_fav();
+        if (hit(in, STAR_X - 4, STAR_Y - 2, STAR_S + 8, STAR_S + 8)) request_fav();
         if (in->down & BTN_B) sound_play(SND_BACK);
     }
     if (g.live.box_count <= 0 && !g.fav_view) return;
@@ -939,36 +1131,163 @@ static void backdrop(int bottom) {
     draw_vgradient(bottom ? BOT_A : TOP_A, bottom ? BOT_B : TOP_B);
 }
 
-static void label_at(int x, int y, int w, int h, const char *text, uint32_t color) {
-    int tw = font_width_px(text, 1);
-    int tx = x + (w - tw) / 2;
-    int ty = y + (h - 8) / 2;
-    if (tx < x + 2) tx = x + 2;
-    draw_text(tx, ty, 1, color, text);
+static uint32_t mix(uint32_t a, uint32_t b, int num, int den) {
+    int ch;
+    uint32_t out = 0;
+    if (den <= 0) return a;
+    for (ch = 0; ch < 4; ch++) {
+        int shift = ch * 8;
+        int av = (int)((a >> shift) & 255);
+        int bv = (int)((b >> shift) & 255);
+        out |= (uint32_t)(av + (bv - av) * num / den) << shift;
+    }
+    return out;
 }
 
-static void button_at(int x, int y, int w, int h, const char *text) {
-    draw_round(x, y + 1, w, h, 8, SHADOW);
-    draw_round(x, y, w, h, 8, WHITE);
-    label_at(x, y, w, h, text, INK_BUTTON);
+static uint32_t dim(uint32_t c) {
+    return PK_RGBA(((c & 255) * 9) / 10, (((c >> 8) & 255) * 9) / 10, (((c >> 16) & 255) * 9) / 10, (c >> 24) & 255);
 }
 
-static void tab_at(int x, const char *text) {
-    draw_round(x, TAB_Y, TAB_W, TAB_H, 14, TAB_COL);
-    draw_fill(x, TAB_Y + TAB_H - 14, TAB_W, 14, TAB_COL);
-    label_at(x, TAB_Y, TAB_W, TAB_H, text, WHITE);
+enum { CR_TL = 1, CR_TR = 2, CR_BL = 4, CR_BR = 8, CR_ALL = 15 };
+
+static int corner_inset(int row, int h, int radius, int top) {
+    int cy, dy, dx2, dx;
+    if (radius <= 0) return 0;
+    cy = top ? radius : (h - 1 - radius);
+    dy = row - cy;
+    dx2 = radius * radius - dy * dy;
+    if (dx2 <= 0) return radius;
+    dx = 0;
+    while ((dx + 1) * (dx + 1) <= dx2) dx++;
+    return radius - dx;
+}
+
+/* Rounded on the corners named in `corners`. Three-stop vertical gloss. */
+static void fill_shade(int x, int y, int w, int h, int radius, int corners,
+                       uint32_t c0, uint32_t c1, uint32_t c2) {
+    int row;
+    if (w <= 0 || h <= 0) return;
+    if (radius > h / 2) radius = h / 2;
+    if (radius > w / 2) radius = w / 2;
+    for (row = 0; row < h; row++) {
+        int left = 0, right = 0, span, mid = h / 2;
+        uint32_t color;
+        if (row < radius) {
+            int d = corner_inset(row, h, radius, 1);
+            if (corners & CR_TL) left = d;
+            if (corners & CR_TR) right = d;
+        } else if (row >= h - radius) {
+            int d = corner_inset(row, h, radius, 0);
+            if (corners & CR_BL) left = d;
+            if (corners & CR_BR) right = d;
+        }
+        span = w - left - right;
+        if (span <= 0) continue;
+        if (mid < 1) color = c0;
+        else if (row < mid) color = mix(c0, c1, row, mid);
+        else color = mix(c1, c2, row - mid, h - mid > 0 ? h - mid : 1);
+        draw_fill(x + left, y + row, span, 1, color);
+    }
+}
+
+static void gloss_line(int x, int y, int w, int h, int radius, int corners) {
+    int row;
+    for (row = 1; row <= 2 && row < h; row++) {
+        int left = 4, right = 4;
+        if (row < radius) {
+            if (corners & CR_TL) left = corner_inset(row, h, radius, 1) + 3;
+            if (corners & CR_TR) right = corner_inset(row, h, radius, 1) + 3;
+        }
+        if (w - left - right > 8)
+            draw_fill(x + left, y + row, w - left - right, 1, PK_RGBA(255, 255, 255, 170));
+    }
+}
+
+static void plate(int x, int y, int w, int h, int radius, uint32_t fill) {
+    draw_round(x, y + 2, w, h, radius, SHADOW);
+    draw_round(x - 1, y - 1, w + 2, h + 2, radius + 1, EDGE);
+    draw_round(x, y, w, h, radius, fill);
+}
+
+/* 3dsDL drawKeyCap: a 16px circle for one letter, a rounded cap for START.
+ * diameter is the cap height. The letter is Bold 12 so it sits inside the cap. */
+static int cap_w(const char *key, int diameter) {
+    int w = font_width_px(key, BOLD) + (key[1] ? 12 : 8);
+    if (w < diameter) w = diameter;
+    return w;
+}
+
+static void key_cap(int x, int y, int diameter, const char *key, int on_tab) {
+    int tw = font_width_px(key, BOLD);
+    int w = cap_w(key, diameter);
+    int radius = key[1] == 0 ? diameter / 2 : 4;
+    draw_round(x, y, w, diameter, radius, on_tab ? WHITE : CAP);
+    draw_text(x + (w - tw) / 2, y + (diameter - font_line_px(BOLD)) / 2, BOLD,
+              on_tab ? TEAL3 : CAP_INK, key);
+}
+
+/* 3dsDL drawButton: height >= 34 uses radius 9. White body, cool-grey bevel,
+ * layered shadow, no dark stroke. Label is Bold 16, centred with the cap. */
+static void hint_button(int x, int y, int w, int h, const char *key, const char *label, int pressed) {
+    int cap_d = 20;
+    int bw = cap_w(key, cap_d);
+    int lw = font_width_px(label, BOLD_LG);
+    int gap = 6;
+    int total = bw + gap + lw;
+    int sx = x + (w - total) / 2;
+    int py = y + (pressed ? 1 : 0);
+    int radius = h >= 34 ? 10 : 8;
+    if (sx < x + radius) sx = x + radius;
+    if (pressed) {
+        fill_shade(x, py, w, h, radius, CR_ALL, dim(WHITE), dim(WHITE), dim(BTN_BOT));
+    } else {
+        draw_round(x + 1, y + 3, w, h, radius, BTN_SHADOW);
+        draw_round(x, y + 2, w, h, radius, PK_RGBA(0x6A, 0x88, 0x90, 28));
+        fill_shade(x, y, w, h, radius, CR_ALL, WHITE, WHITE, PK_RGBA(0xE6, 0xEE, 0xF1, 255));
+    }
+    key_cap(sx, py + (h - cap_d) / 2, cap_d, key, 0);
+    draw_text(sx + bw + gap, py + (h - font_line_px(BOLD_LG)) / 2, BOLD_LG, CAP_INK, label);
+}
+
+/* 3dsDL drawTab: y=209, h=31, w=126, only the inner top corner rounded
+ * (radius = min(22, h/2)). The key and the Bold 16 label are centred on the
+ * flat part of the tab, inset 6px away from the rounded corner. */
+static void tab_key(int x, const char *key, const char *label, int right, int pressed) {
+    int corners = right ? CR_TL : CR_TR;
+    int radius = TAB_H / 2;
+    int cap_d = 16;
+    int bw = cap_d;
+    int gap = 5;
+    int lw = font_width_px(label, BOLD_LG);
+    int inset = 6;
+    int centre = right ? x + inset + (TAB_W - inset) / 2 : x + (TAB_W - inset) / 2;
+    int total = bw + gap + lw;
+    int py = TAB_Y + (pressed ? 1 : 0);
+    int body_h = TAB_H - (pressed ? 1 : 0);
+    int line_y = py + 2;
+    int line_h = body_h - 2;
+    int sx = centre - total / 2;
+    uint32_t c0 = pressed ? dim(TAB_TOP) : TAB_TOP;
+    uint32_t c1 = pressed ? dim(ACCENT) : ACCENT;
+    uint32_t c2 = pressed ? dim(TAB_BOT) : TAB_BOT;
+    fill_shade(x, py - 2, TAB_W, 6, radius, corners,
+               PK_RGBA(0x0B, 0x5C, 0x68, 40), PK_RGBA(0x0B, 0x5C, 0x68, 0), PK_RGBA(0x0B, 0x5C, 0x68, 0));
+    fill_shade(x, py, TAB_W, body_h, radius, corners, c0, c1, c2);
+    gloss_line(x, py, TAB_W, body_h, radius, corners);
+    key_cap(sx, line_y + (line_h - cap_d) / 2, cap_d, key, 1);
+    draw_text(sx + bw + gap, line_y + (line_h - font_line_px(BOLD_LG)) / 2, BOLD_LG, WHITE, label);
 }
 
 static void gear_at(void) {
-    int cx = 300, cy = 18;
-    draw_circle(cx, cy, 11, WHITE);
-    draw_circle(cx, cy, 7, ACCENT);
-    draw_circle(cx, cy, 3, WHITE);
-    draw_fill(cx - 1, cy - 11, 3, 4, ACCENT);
-    draw_fill(cx - 1, cy + 8, 3, 4, ACCENT);
-    draw_fill(cx - 11, cy - 1, 4, 3, ACCENT);
-    draw_fill(cx + 8, cy - 1, 4, 3, ACCENT);
-    draw_text(258, 14, 1, INK_SOFT, "SEL");
+    int icon = 16;
+    int ix = GEAR_X + (GEAR_S - icon) / 2;
+    int iy = GEAR_Y + (GEAR_S - icon) / 2;
+    ensure_icons();
+    draw_round(GEAR_X + 4, GEAR_Y + GEAR_S - 3, GEAR_S - 8, 4, 2, BTN_SHADOW);
+    draw_round(GEAR_X, GEAR_Y, GEAR_S, GEAR_S, GEAR_S / 2, WHITE);
+    draw_rgba(ix, iy, icon, icon, gear_px, ICON_PX, ICON_PX);
+    if (g.update_state == UPD_AVAILABLE) draw_circle(GEAR_X + GEAR_S - 4, GEAR_Y + 4, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
+    draw_text(GEAR_X - font_width_px("SEL", 1) - 6, GEAR_Y + 6, 1, INK_SOFT, "SEL");
 }
 
 static void draw_slot(int slot) {
@@ -980,17 +1299,16 @@ static void draw_slot(int slot) {
         draw_round(x, y, SLOT_W, SLOT_H, 8, SLOT_EMPTY);
         return;
     }
-    draw_round(x, y + 1, SLOT_W, SLOT_H, 8, SHADOW);
-    draw_round(x, y, SLOT_W, SLOT_H, 8, WHITE);
-    if (g.sprites[slot].ready) draw_sprite(x + (SLOT_W - 28) / 2, y + 2, 28, 28, &g.sprites[slot]);
+    plate(x, y, SLOT_W, SLOT_H, 8, WHITE);
+    if (g.sprites[slot].ready) draw_sprite(x + (SLOT_W - 32) / 2, y + 1, 32, 32, &g.sprites[slot]);
     else {
         char dex[12];
         if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "#%03d", p->species);
         else snprintf(dex, sizeof dex, "#%d", p->species);
         draw_text(x + 8, y + 12, 1, INK, dex);
     }
-    if (p->shiny) draw_fill(x + SLOT_W - 10, y + 3, 6, 6, GOLD);
-    if (p->favorite) draw_fill(x + 3, y + 3, 6, 6, ACCENT);
+    if (p->shiny) draw_fill(x + SLOT_W - 8, y + 3, 5, 5, GOLD);
+    if (p->favorite) draw_rgba(x + 2, y + 2, 9, 9, star_on, ICON_PX, ICON_PX);
 }
 
 static void draw_box_top(void) {
@@ -1003,18 +1321,18 @@ static void draw_box_top(void) {
     tw = font_width_px(title, 2);
     if (tw > 220) tw = font_width_px(title, 1);
     x = 200 - (tw > 220 ? font_width_px(title, 1) : tw) / 2;
-    draw_circle(x - 18, 16, 9, WHITE);
-    draw_text(x - 22, 12, 1, INK_STRONG, "<");
-    draw_text(x, 6, tw > 220 ? 1 : 2, INK_STRONG, title);
-    draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 10, 16, 9, WHITE);
-    draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 6, 12, 1, INK_STRONG, ">");
+    draw_circle(x - 16, 14, 10, WHITE);
+    draw_text(x - 20, 8, 1, INK_STRONG, "<");
+    draw_text(x, 2, tw > 220 ? 1 : 2, INK_STRONG, title);
+    draw_circle(x + (tw > 220 ? font_width_px(title, 1) : tw) + 8, 14, 10, WHITE);
+    draw_text(x + (tw > 220 ? font_width_px(title, 1) : tw) + 4, 8, 1, INK_STRONG, ">");
     if (g.fav_view) {
         int pages = fav_pages();
         if (pages > 1) snprintf(meta, sizeof meta, "%d marked  %d/%d", filled, g.fav_page + 1, pages);
         else snprintf(meta, sizeof meta, "%d marked", filled);
     }
     else snprintf(meta, sizeof meta, "%d of 30", filled);
-    draw_text(392 - font_width_px(meta, 1), 30, 1, INK_SOFT, meta);
+    draw_text(392 - font_width_px(meta, 1), 26, 1, INK_SOFT, meta);
     if (!g.live.loaded) {
         draw_text(16, 100, 1, INK_SOFT, "Waiting for the server.");
         return;
@@ -1029,8 +1347,8 @@ static void draw_box_top(void) {
     draw_slot(g.cursor);
     if (g.holding && g.held.ready) {
         int hx = sx + (SLOT_W - 32) / 2;
-        int hy = sy - 16;
-        if (hy < 36) hy = 36;
+        int hy = sy - 36;
+        if (hy < 8) hy = 8;
         draw_sprite(hx, hy, 32, 32, &g.held);
     }
     if (g.sprite_note) draw_text(8, 222, 1, INK_SOFT, "Some sprites did not load.");
@@ -1063,11 +1381,10 @@ static void draw_summary(const Pkm *p) {
     const char *tn;
     int scale = 1;
     int y;
-    draw_round(8, 5, 304, 148, 8, SHADOW);
-    draw_round(8, 4, 304, 148, 8, WHITE);
+    plate(8, 4, 304, 142, 10, WHITE);
     gear_at();
-    draw_round(250, 14, 8, 5, 2, g.page == 0 ? ACCENT : TRACK);
-    draw_round(262, 14, 5, 5, 2, g.page == 1 ? ACCENT : TRACK);
+    draw_round(232, 12, 8, 5, 2, g.page == 0 ? ACCENT : TRACK);
+    draw_round(244, 12, 5, 5, 2, g.page == 1 ? ACCENT : TRACK);
     if (!p) {
         draw_text(20, 48, 2, INK_STRONG, g.fav_view && fav_count() == 0 ? "No favorites" : "Empty slot");
         if (g.fav_view && fav_count() > 0 && fav_pages() > 1)
@@ -1076,25 +1393,29 @@ static void draw_summary(const Pkm *p) {
             snprintf(line, sizeof line, "Favorite %d of %d", g.cursor + 1, fav_count());
         else snprintf(line, sizeof line, "Slot %d of 30", g.cursor + 1);
         draw_text(20, 72, 1, INK_SOFT, line);
-        if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Press A on a Pokemon.");
+        if (g.fav_view && fav_count() == 0) draw_text(20, 92, 1, INK_SOFT, "Touch the star on a Pokemon.");
         return;
     }
+    ensure_icons();
+    draw_rgba(STAR_X, STAR_Y, STAR_S, STAR_S, p->favorite ? star_on : star_off, ICON_PX, ICON_PX);
     if (g.cursor >= 0 && g.cursor < 30 && g.sprites[g.cursor].ready &&
         !(g.holding && !g.fav_view && g.box_index == g.hold_box && g.cursor == g.hold_slot)) {
-        draw_sprite(16, 14, 34, 34, &g.sprites[g.cursor]);
+        draw_sprite(14, 8, 32, 32, &g.sprites[g.cursor]);
     }
     show_name(p, name, (int)sizeof name);
-    if (font_width_px(name, 2) <= 160) scale = 2;
-    draw_text(56, 10, scale, INK_STRONG, name);
-    if (p->shiny) draw_text(56 + font_width_px(name, scale) + 6, 12, 1, GOLD, "Shiny");
+    if (font_width_px(name, BOLD_LG) <= 140) scale = BOLD_LG;
+    else scale = BOLD;
+    draw_text(50, 6, scale, INK_STRONG, name);
+    if (p->shiny) draw_text(50 + font_width_px(name, scale) + 6, 8, 1, GOLD, "Shiny");
     sp = species_name(p->species);
     snprintf(line, sizeof line, "%s  Lv %d  %s", sp ? sp : "", p->level, gender_short(p->gender));
-    draw_text(56, 28, 1, sp ? ACCENT : INK, line[0] == ' ' ? line + 2 : line);
+    draw_text(50, 28, 1, sp ? ACCENT : INK, line[0] == ' ' ? line + 2 : line);
     tn = (p->type_count > 0) ? type_name(p->types[0]) : NULL;
     if (tn) {
-        int pw = font_width_px(tn, 1) + 12;
-        draw_round(56, 42, pw, 14, 7, GOLD);
-        draw_text(62, 45, 1, INK_STRONG, tn);
+        int pw = font_width_px(tn, 1) + 16;
+        int th = font_line_px(1);
+        draw_round(50, 46, pw, th + 4, (th + 4) / 2, GOLD);
+        draw_text(58, 48, 1, INK_STRONG, tn);
     }
     if (g.page == 0) {
         char abil[40];
@@ -1103,13 +1424,13 @@ static void draw_summary(const Pkm *p) {
             ab = g.live.abilities[p->ability];
         if (ab) snprintf(abil, sizeof abil, "%s%s", ab, p->hidden_ability ? "*" : "");
         else snprintf(abil, sizeof abil, "-");
-        y = 64;
+        y = 66;
         fact(18, y, "Nature", nature_name(p->nature));
         fact(168, y, "Origin", p->version >= 0 ? game_name(p->version) : "-");
-        y += 14;
+        y += 16;
         fact(18, y, "Ability", abil);
         fact(168, y, "Item", item_name(p->held_item));
-        y += 14;
+        y += 16;
         fact(18, y, "OT", p->ot[0] ? p->ot : "-");
         if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "%03d", p->species);
         else snprintf(dex, sizeof dex, "%d", p->species);
@@ -1120,16 +1441,16 @@ static void draw_summary(const Pkm *p) {
             int col = i % 2;
             int row = i / 2;
             int cx = 18 + col * 146;
-            int cy = 108 + row * 18;
+            int cy = 112 + row * 16;
             snprintf(chip, sizeof chip, "%s", mv ? mv : "-");
-            draw_round(cx, cy, 136, 16, 5, PK_RGBA(244, 251, 252, 255));
-            draw_text(cx + 6, cy + 4, 1, INK_STRONG, chip);
+            draw_round(cx, cy, 136, 16, 6, SLOT_EMPTY);
+            draw_text(cx + 6, cy + 1, 1, INK_STRONG, chip);
         }
     } else {
-        draw_text(18, 62, 1, ACCENT, "Individual");
-        draw_text(168, 62, 1, ACCENT, "Effort");
+        draw_text(18, 64, 1, ACCENT, "Individual");
+        draw_text(168, 64, 1, ACCENT, "Effort");
         for (int i = 0; i < 6; i++) {
-            int sy = 74 + i * 12;
+            int sy = 78 + i * 10;
             stat_bar(18, sy, STAT_LBL[i], p->has_ivs ? p->ivs[i] : 0, 31, IV_BAR);
             stat_bar(168, sy, STAT_LBL[i], p->has_evs ? p->evs[i] : 0, 252, EV_BAR);
         }
@@ -1138,23 +1459,21 @@ static void draw_summary(const Pkm *p) {
 
 static void draw_hints(void) {
     int x, w;
-    char left[24];
     if (g.holding) {
         hint_box(0, 2, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "A  Drop");
+        hint_button(x, HINT_Y, w, HINT_H, "A", "Drop", g.buttons & BTN_A);
         hint_box(1, 2, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "B  Cancel");
+        hint_button(x, HINT_Y, w, HINT_H, "B", "Cancel", g.buttons & BTN_B);
     } else {
         hint_box(0, 3, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "L  Prev");
+        hint_button(x, HINT_Y, w, HINT_H, "L", "Prev", g.buttons & BTN_L);
         hint_box(1, 3, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "START Menu");
+        hint_button(x, HINT_Y, w, HINT_H, "START", "Menu", g.buttons & BTN_START);
         hint_box(2, 3, &x, &w);
-        button_at(x, HINT_Y, w, HINT_H, "R  Next");
+        hint_button(x, HINT_Y, w, HINT_H, "R", "Next", g.buttons & BTN_R);
     }
-    snprintf(left, sizeof left, "X  %s", g.page == 0 ? "Stats" : "Summary");
-    tab_at(0, left);
-    tab_at(320 - TAB_W, "Y  Move");
+    tab_key(0, "X", g.page == 0 ? "Stats" : "Summary", 0, g.buttons & BTN_X);
+    tab_key(320 - TAB_W, "Y", "Move", 1, g.buttons & BTN_Y);
 }
 
 static void draw_view_bottom(void) {
@@ -1168,37 +1487,77 @@ static void draw_view_bottom(void) {
     } else {
         draw_summary(p);
     }
-    if (g.message[0]) draw_text(12, 154, 1, COL_ERR, g.message);
+    if (g.message[0]) draw_text(12, 150, 1, COL_ERR, g.message);
     draw_hints();
 }
 
 static void draw_menu(void) {
     static const char *rows[4] = {"Boxes", "Pokedex", "Favorites", "Settings"};
     static const char *subs[4] = {"Box list", "Caught in the bank", "Marked Pokemon", "Server and quit"};
-    draw_text(118, 8, 2, INK_STRONG, "Menu");
-    draw_text(16, 14, 1, INK_SOFT, "START");
+    int bw, mw, hx;
+    ensure_icons();
+    bw = cap_w("START", 18);
+    mw = font_width_px("Menu", BOLD_LG);
+    hx = (320 - (bw + 8 + mw)) / 2;
+    key_cap(hx, 8, 18, "START", 0);
+    draw_text(hx + bw + 8, 8 + (18 - font_line_px(BOLD_LG)) / 2, BOLD_LG, INK_STRONG, "Menu");
     for (int i = 0; i < 4; i++) {
         int y = 36 + i * 44;
         int on = i == g.menu_row;
-        draw_round(12, y + 1, 296, 38, 8, SHADOW);
-        draw_round(12, y, 296, 38, 8, on ? PK_RGBA(220, 248, 246, 255) : WHITE);
-        if (on) draw_fill(12, y + 8, 4, 22, ACCENT);
-        draw_text(28, y + 6, 1, INK_STRONG, rows[i]);
-        draw_text(28, y + 20, 1, INK_SOFT, subs[i]);
+        const uint8_t *icon = folder_px;
+        if (on) fill_shade(12, y, 296, 38, 12, CR_ALL, SLOT_EMPTY, SLOT_EMPTY, WHITE);
+        else {
+            draw_round(12, y + 2, 296, 38, 12, BTN_SHADOW);
+            fill_shade(12, y, 296, 38, 12, CR_ALL, WHITE, WHITE, PK_RGBA(0xF4, 0xF8, 0xF7, 255));
+        }
+        draw_round(22, y + 6, 26, 26, 8, MINT_TILE);
+        if (i == 1) icon = info_px;
+        else if (i == 2) icon = star_teal;
+        else if (i == 3) icon = gear_px;
+        draw_rgba(27, y + 11, 16, 16, icon, ICON_PX, ICON_PX);
+        draw_text(56, y + 2, BOLD_LG, INK_STRONG, rows[i]);
+        draw_text(56, y + 22, 1, INK_SOFT, subs[i]);
+        if (i == 3 && g.update_state == UPD_AVAILABLE) draw_circle(290, y + 19, 3, PK_RGBA(0xE0, 0x48, 0x30, 255));
     }
-    draw_text(120, 220, 1, INK_SOFT, "B  Close");
+    bw = cap_w("B", 16);
+    mw = font_width_px("Close", 1);
+    hx = (320 - (bw + 6 + mw)) / 2;
+    key_cap(hx, 214, 16, "B", 0);
+    draw_text(hx + bw + 6, 214 + (16 - font_line_px(1)) / 2, 1, INK_SOFT, "Close");
 }
 
 static void draw_settings(void) {
-    static const char *rows[4] = {"Change server", "Transfer from game (soon)", "Quit", "Back"};
-    draw_text(16, 6, 1, INK_STRONG, "Settings");
-    for (int i = 0; i < 4; i++) {
-        int y = 28 + i * 44;
+    static const char *rows[SET_ROWS] = {"Change server", "Transfer from game (soon)", "Check for updates", "Quit", "Back"};
+    draw_text(16, 4, 1, INK_STRONG, "Settings");
+    draw_text(120, 4, 1, ACCENT, APP_VERSION_LABEL);
+    for (int i = 0; i < SET_ROWS; i++) {
+        char label[40];
+        const char *text = rows[i];
+        int y = SET_Y0 + i * SET_STEP;
         int on = i == g.settings_row;
-        draw_round(8, y, 304, 36, 8, on ? GOLD : WHITE);
-        draw_text(16, y + 14, 1, on ? INK_STRONG : INK, rows[i]);
+        if (i == 2 && (g.update_state == UPD_AVAILABLE || g.update_state == UPD_DOWNLOADING) && g.update_version[0]) {
+            snprintf(label, sizeof label, "Update to v%s", g.update_version);
+            text = label;
+        }
+        if (on) {
+            draw_round(8, y + 2, 304, SET_H, 10, SHADOW);
+            fill_shade(8, y, 304, SET_H, 10, CR_ALL, TAB_TOP, ACCENT, TAB_BOT);
+            gloss_line(8, y, 304, SET_H, 10, CR_ALL);
+        } else {
+            draw_round(8, y + 2, 304, SET_H, 10, BTN_SHADOW);
+            fill_shade(8, y, 304, SET_H, 10, CR_ALL, WHITE, WHITE, PK_RGBA(0xF4, 0xF8, 0xF7, 255));
+        }
+        draw_text(18, y + (SET_H - font_line_px(BOLD)) / 2, BOLD, on ? WHITE : CAP_INK, text);
     }
-    draw_text(16, 214, 1, INK_SOFT, "A select    B back");
+    if (g.update_status[0]) draw_text(16, 186, 1, g.update_state == UPD_FAILED ? COL_ERR : INK_STRONG, g.update_status);
+    if (g.update_state == UPD_DOWNLOADING) {
+        int pct = g.update_pct < 0 ? 0 : g.update_pct;
+        if (pct > 100) pct = 100;
+        draw_round(16, 206, 288, 8, 4, PK_RGBA(0xC4, 0xED, 0xE7, 255));
+        if (pct > 0) draw_round(16, 206, 288 * pct / 100, 8, 4, ACCENT);
+    } else {
+        draw_text(16, 214, 1, INK_SOFT, "A select    B back");
+    }
 }
 
 static void draw_dex(void) {
@@ -1244,9 +1603,10 @@ static void draw_top_chrome(void) {
     }
     if (g.screen == SCR_SETTINGS) {
         draw_text(16, 16, 2, INK_STRONG, "Settings");
-        draw_text(16, 48, 1, INK_SOFT, "Server");
-        draw_text(16, 64, 1, INK_STRONG, g.host[0] ? g.host : "Not set");
-        draw_text(16, 96, 1, INK_SOFT, "Saved as 3ds/pokebank/config.ini.");
+        draw_text(16, 42, 1, ACCENT, APP_VERSION_LABEL);
+        draw_text(16, 68, 1, INK_SOFT, "Server");
+        draw_text(16, 84, 1, INK_STRONG, g.host[0] ? g.host : "Not set");
+        draw_text(16, 112, 1, INK_SOFT, "Saved as 3ds/pokebank/config.ini.");
         return;
     }
     if (g.screen == SCR_TRANSFER) {
@@ -1290,6 +1650,7 @@ static void draw_bottom_chrome(void) {
 }
 
 void app_draw(void) {
+    ensure_icons();
     draw_top_chrome();
     draw_bottom_chrome();
 }
