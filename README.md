@@ -118,4 +118,6 @@ in the web UI when installing with FBI:
 
 ## Roadmap
 
+For the current state, open pull requests and how to build and release the 3DS app, see [docs/STATUS.md](docs/STATUS.md).
+
 Open work is tracked in [GitHub issues](https://github.com/hunterstroud89/pokebank/issues). The current set is the [v0.2 milestone](https://github.com/hunterstroud89/pokebank/milestone/1).
