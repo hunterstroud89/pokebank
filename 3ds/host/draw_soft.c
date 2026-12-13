@@ -5,6 +5,7 @@
 #include "draw_soft.h"
 #include "font.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -88,13 +89,40 @@ void draw_round(int x, int y, int w, int h, int radius, uint32_t color) {
     }
 }
 
+/* Diameter is 2*radius, matching the 3DS circle mask (64px, center 31.5). */
 void draw_circle(int cx, int cy, int radius, uint32_t color) {
-    int sw, sh;
-    uint8_t *base = fb(&sw, &sh);
+    int sw, sh, d, x0, y0;
+    unsigned sr, sg, sb, sa;
+    uint8_t *base;
     if (radius <= 0) return;
-    for (int yy = -radius; yy <= radius; yy++) {
-        for (int xx = -radius; xx <= radius; xx++) {
-            if (xx * xx + yy * yy <= radius * radius) put_px(base, sw, sh, cx + xx, cy + yy, color);
+    base = fb(&sw, &sh);
+    d = radius * 2;
+    x0 = cx - radius;
+    y0 = cy - radius;
+    sr = color & 255;
+    sg = (color >> 8) & 255;
+    sb = (color >> 16) & 255;
+    sa = (color >> 24) & 255;
+    for (int y = 0; y < d; y++) {
+        int py = y0 + y;
+        if (py < 0 || py >= sh) continue;
+        for (int x = 0; x < d; x++) {
+            float u = ((x + 0.5f) / (float)d) * 64.0f;
+            float v = ((y + 0.5f) / (float)d) * 64.0f;
+            float dx = u - 31.5f;
+            float dy = v - 31.5f;
+            float edge = 31.5f - sqrtf(dx * dx + dy * dy);
+            int a;
+            int px = x0 + x;
+            uint32_t c;
+            if (px < 0 || px >= sw) continue;
+            if (edge >= 1.0f) a = 255;
+            else if (edge > 0.0f) a = (int)(255.0f * edge);
+            else continue;
+            a = a * (int)sa / 255;
+            if (a <= 0) continue;
+            c = (uint32_t)sr | ((uint32_t)sg << 8) | ((uint32_t)sb << 16) | ((uint32_t)a << 24);
+            blend(base + (py * sw + px) * 4, c);
         }
     }
 }
