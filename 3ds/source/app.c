@@ -1462,39 +1462,36 @@ static void draw_summary_page(const Pkm *p) {
 }
 
 static void draw_stats_page(const Pkm *p) {
-    char dex[16], value[48], moves[96];
+    char dex[16], value[48];
     int n = 0;
-    draw_text(18, 48, 1, ACCENT, "Individual");
-    draw_text(168, 48, 1, ACCENT, "Effort");
+    draw_text(18, 46, 1, ACCENT, "Individual");
+    draw_text(168, 46, 1, ACCENT, "Effort");
     for (int i = 0; i < 6; i++) {
-        int sy = 64 + i * 14;
+        int sy = 60 + i * 14;
         stat_bar(18, sy, STAT_LBL[i], p->has_ivs ? p->ivs[i] : 0, 31, IV_BAR);
         stat_bar(168, sy, STAT_LBL[i], p->has_evs ? p->evs[i] : 0, 252, EV_BAR);
     }
     clip_text(value, (int)sizeof value, p->ot[0] ? p->ot : "-", 1, 70);
-    draw_text(18, 152, 1, INK_SOFT, "OT");
-    draw_text(40, 152, 1, INK_STRONG, value);
+    draw_text(18, 144, 1, INK_SOFT, "OT");
+    draw_text(40, 144, 1, INK_STRONG, value);
     clip_text(value, (int)sizeof value, p->version >= 0 ? game_name(p->version) : "-", 1, 78);
-    draw_text(118, 152, 1, INK_SOFT, "Origin");
-    draw_text(166, 152, 1, INK_STRONG, value);
+    draw_text(118, 144, 1, INK_SOFT, "Origin");
+    draw_text(166, 144, 1, INK_STRONG, value);
     if (p->species >= 0 && p->species < 1000) snprintf(dex, sizeof dex, "%03d", p->species);
     else snprintf(dex, sizeof dex, "%d", p->species);
-    draw_text(248, 152, 1, INK_SOFT, "No.");
-    draw_text(274, 152, 1, INK_STRONG, dex);
-    moves[0] = 0;
+    draw_text(248, 144, 1, INK_SOFT, "No.");
+    draw_text(274, 144, 1, INK_STRONG, dex);
+    draw_text(18, 158, 1, ACCENT, "Moves");
     for (int i = 0; i < p->move_count && i < 4; i++) {
         const char *mv = move_name(p->moves[i]);
-        int left = (int)sizeof moves - n;
-        int wrote;
+        int col = n % 2;
+        int row = n / 2;
         if (!mv || !mv[0]) mv = "-";
-        wrote = snprintf(moves + n, left > 0 ? (size_t)left : 0, "%s%s", n ? ", " : "", mv);
-        if (wrote < 0 || wrote >= left) break;
-        n += wrote;
+        clip_text(value, (int)sizeof value, mv, 1, 108);
+        draw_text(col ? 190 : 72, 158 + row * 14, 1, INK_STRONG, value);
+        n++;
     }
-    if (!moves[0]) snprintf(moves, sizeof moves, "-");
-    clip_text(value, (int)sizeof value, moves, 1, 230);
-    draw_text(18, 170, 1, ACCENT, "Moves");
-    draw_text(64, 170, 1, INK_STRONG, value);
+    if (!n) draw_text(72, 158, 1, INK_STRONG, "-");
 }
 
 static void draw_summary(const Pkm *p) {
